@@ -1,0 +1,80 @@
+<!DOCTYPE html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>CodePulse</title>
+    <link rel="stylesheet" href="popup.css" />
+  </head>
+  <body>
+    <div class="app">
+      <header class="header">
+        <div class="brand">
+          <div class="logo" aria-hidden="true">⚡</div>
+          <div>
+            <div class="brand-name">CodePulse</div>
+            <div class="brand-sub" id="connection-status">Checking live API...</div>
+          </div>
+        </div>
+        <div class="header-right">
+          <span class="pill" id="domain-pill">detecting...</span>
+          <button type="button" id="settings-toggle" class="icon-btn" title="API Settings" aria-label="API Settings">
+            ⚙
+          </button>
+        </div>
+      </header>
+
+      <section id="settings-panel" class="settings-panel hidden">
+        <label for="api-base-input">API Base URL</label>
+        <div class="settings-row">
+          <input type="url" id="api-base-input" placeholder="http://localhost:3000" />
+          <button type="button" id="save-api-btn">Save</button>
+        </div>
+      </section>
+
+      <section class="toolbar">
+        <button type="button" id="wallet-toggle" class="wallet-chip" aria-pressed="false">
+          💳 Wallet Match: <span id="wallet-count">All</span>
+        </button>
+        <span class="sync-note" id="wallet-sync-note">Open web app to sync cards</span>
+      </section>
+
+      <section class="search-bar">
+        <input
+          type="text"
+          id="merchant-override"
+          placeholder="Search another store (e.g. swiggy.com)"
+          aria-label="Search merchant domain"
+        />
+        <button type="button" id="search-btn">Find</button>
+      </section>
+
+      <main id="coupon-list" class="coupon-list" aria-live="polite">
+        <div class="empty-state">Scanning active tab for verified offers...</div>
+      </main>
+
+      <footer class="footer">
+        <a
+          id="open-stacking-link"
+          href="http://localhost:3000/analyze"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="stack-btn"
+        >
+          Open Stacking Engine ↗
+        </a>
+        <a
+          id="open-wallet-link"
+          href="http://localhost:3000/wallet"
+          target="_blank"
+          rel="noopener noreferrer"
+          class="wallet-link"
+        >
+          My Wallet
+        </a>
+      </footer>
+    </div>
+
+    <script src="popup.js"></script>
+  </body>
+</html>

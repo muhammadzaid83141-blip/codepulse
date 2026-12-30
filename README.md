@@ -1,36 +1,52 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# CodePulse — Universal Coupon, Promo Code & Bank-Offer Hub
 
-## Getting Started
+**CodePulse** is a fintech-style promo code aggregator pairing a **Next.js App Router** web app with a **Manifest V3 Chrome Extension**. It prioritizes live verification scores, payment-first wallet matching, stackable discount calculations, and zero-clutter trust signals.
 
-First, run the development server:
+## Architecture
+- **Web App (`src/app/`):**
+  - `/` — Instant Command Search Hub (`⌘K` / `/`), URL detection banner, category pills, **Match My Wallet** filter, sorting, and live `CouponCard` grid with copy morph and `Worked` confetti feedback.
+  - `/store/[domain]` — Dedicated merchant detail page with live cart value stacking estimator.
+  - `/analyze` — Smart URL Analyzer & Stacking Engine calculating **Estimated Final Payable Price** (`Platform Code + Bank Offer / UPI Cashback`).
+  - `/wallet` — Save your Credit/Debit Cards & UPI apps once (`localStorage`, auto-synced to Chrome Extension).
+  - `/saved` — Bookmarked codes for quick checkout access.
+  - `/submit` — Community code submission form (starts at a neutral unverified state) + live community feed.
+- **Persistent REST API (`src/app/api/coupons/`):**
+  - `GET /api/coupons?domain=&category=&search=` — Serves matching offers with live success rates (CORS enabled).
+  - `POST /api/coupons` — Adds a new community-submitted code.
+  - `POST /api/coupons/vote` — Increments `workedCount` / `expiredCount` and recalculates success score.
+  - `GET /api/coupons/ingest` — Returns ingestion schema & persistence status.
+  - `POST /api/coupons/ingest` — Bulk JSON feed or unstructured `rawText` deal-snippet ingestion with deduplication (`domain + code`). Set `CODEPULSE_INGEST_KEY` to protect with `x-ingest-key`.
+  - Persists atomically to `.codepulse-data/coupons.json` (gitignored; override directory via `CODEPULSE_DATA_DIR`).
+- **Chrome Extension v1.1.0 (`extension/`, packaged as `extension.zip`):**
+  - Crisp PNG icons (`16`, `48`, `128`).
+  - Auto-detects active merchant domain, queries the API (with offline fallback), and supports configurable **API Base URL** (⚙ icon).
+  - Automatically syncs your saved Cards & UPI Wallet from the web app via `content.js`.
+  - Detects promo/coupon input boxes on supported merchant checkout pages and displays a floating **Auto-Fill** pill.
 
+## Local Development
 ```bash
+npm install
 npm run dev
-# or
-yarn dev
-# or
-pnpm dev
-# or
-bun dev
+```
+Open `http://localhost:3000` in your browser.
+
+For production build:
+```bash
+npm run build
+npm run start
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+## Testing the Ingestion API
+```bash
+curl -X POST http://localhost:3000/api/coupons/ingest \
+  -H "Content-Type: application/json" \
+  -d '{
+    "feedName": "deal-feed",
+    "rawText": "Swiggy: Flat ₹200 OFF above ₹699 with code FEST200 (HDFC Credit)"
+  }'
+```
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
-
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
-
-## Learn More
-
-To learn more about Next.js, take a look at the following resources:
-
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
-
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
-
-## Deploy on Vercel
-
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
-
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+## Loading the Chrome Extension
+1. Run `npm run dev` (or configure your deployed URL via the popup's ⚙ button).
+2. Open `chrome://extensions` and enable **Developer mode**.
+3. Click **Load unpacked** and select `extension/` (or unzip `extension.zip`).

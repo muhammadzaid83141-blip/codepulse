@@ -1,0 +1,56 @@
+{
+  "manifest_version": 3,
+  "name": "CodePulse — Verified Coupon Finder",
+  "version": "1.1.0",
+  "description": "Detects active merchant checkout pages, syncs your saved Cards & UPI Wallet, and auto-fills the highest-success-rate promo code.",
+  "icons": {
+    "16": "icons/icon16.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "permissions": [
+    "activeTab",
+    "tabs",
+    "storage",
+    "clipboardWrite"
+  ],
+  "host_permissions": [
+    "http://localhost:3000/*",
+    "https://*/*"
+  ],
+  "action": {
+    "default_title": "CodePulse — Find Verified Codes",
+    "default_popup": "popup.html",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "content_scripts": [
+    {
+      "matches": [
+        "http://localhost:3000/*",
+        "https://*.amazon.in/*",
+        "https://*.flipkart.com/*",
+        "https://*.swiggy.com/*",
+        "https://*.zomato.com/*",
+        "https://*.myntra.com/*",
+        "https://*.zeptonow.com/*",
+        "https://*.blinkit.com/*",
+        "https://*.makemytrip.com/*",
+        "https://*.bookmyshow.com/*",
+        "https://*.ajio.com/*",
+        "https://*.nykaa.com/*",
+        "https://*.uber.com/*",
+        "https://*.steampowered.com/*",
+        "https://*.notion.so/*",
+        "https://*.adobe.com/*",
+        "https://*.spotify.com/*"
+      ],
+      "js": ["content.js"],
+      "css": ["content.css"],
+      "run_at": "document_idle"
+    }
+  ]
+}
