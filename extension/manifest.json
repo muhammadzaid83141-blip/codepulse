@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "CodePulse — Verified Coupon Finder",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "description": "Detects active merchant checkout pages, syncs your saved Cards & UPI Wallet, and auto-fills the highest-success-rate promo code.",
   "icons": {
     "16": "icons/icon16.png",
@@ -50,7 +50,21 @@
         "https://*.steampowered.com/*",
         "https://*.notion.so/*",
         "https://*.adobe.com/*",
-        "https://*.spotify.com/*"
+        "https://*.spotify.com/*",
+        "https://*.bigbasket.com/*",
+        "https://*.district.in/*",
+        "https://*.meesho.com/*",
+        "https://*.croma.com/*",
+        "https://*.tatacliq.com/*",
+        "https://*.cleartrip.com/*",
+        "https://*.goibibo.com/*",
+        "https://*.rapido.bike/*",
+        "https://*.dominos.co.in/*",
+        "https://*.kfc.co.in/*",
+        "https://*.lenskart.com/*",
+        "https://*.jiomart.com/*",
+        "https://*.canva.com/*",
+        "https://*.hotstar.com/*"
       ],
       "js": ["content.js"],
       "css": ["content.css"],

@@ -219,7 +219,7 @@ export default function HomePage() {
           <span className="text-[11px] font-medium text-[var(--text-muted)] mr-1 shrink-0">
             Quick:
           </span>
-          {['Swiggy', 'Zomato', 'Amazon India', 'Flipkart', 'Myntra', 'Zepto', 'MakeMyTrip', 'Steam', 'Notion'].map(
+          {['Swiggy', 'Zomato', 'District', 'BigBasket', 'Amazon India', 'Flipkart', 'Myntra', 'Zepto', 'Meesho', 'Croma', "Domino's India", 'MakeMyTrip', 'Steam', 'Canva'].map(
             (brand) => {
               const cnt = brandCounts[brand.toLowerCase()] ?? 0;
               return (

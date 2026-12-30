@@ -3,14 +3,19 @@
 import Link from 'next/link';
 import {
   AlertCircle,
+  Archive,
   BarChart3,
   CheckCircle2,
   Clock,
+  Download,
   Loader2,
   Lock,
   LogIn,
+  Search,
+  Settings2,
   Shield,
   ThumbsUp,
+  Trash2,
   Upload,
   Users,
 } from 'lucide-react';
@@ -20,20 +25,20 @@ import { getExpiryStatus } from '@/lib/coupon-utils';
 
 const ADMIN_EMAIL = 'muhammadzaid83141@gmail.com';
 
-const SAMPLE_RAW = `Swiggy: Flat ₹200 OFF above ₹699 with code FEST200 (HDFC Credit)
-Flipkart: 15% off up to ₹1000 above ₹4000 code FKFEST15 (SBI Credit)
-Zepto: Flat ₹75 Cashback above ₹399 with code PHONEPEZEP75 (PhonePe)`;
+const SAMPLE_RAW = `BigBasket: Flat ₹200 OFF above ₹1499 with code BBWEEKEND (HDFC Credit)
+District: Flat ₹250 OFF above ₹1200 with code DISTLIVE (Axis Credit)
+Domino's India: Flat ₹120 OFF above ₹499 with code DOMFEAST`;
 
 const SAMPLE_JSON = JSON.stringify(
   [
     {
-      platform: 'Amazon India',
-      domain: 'amazon.in',
-      category: 'Shopping',
-      code: 'AMZPRIME10',
-      title: '10% Instant Discount up to ₹1,000',
-      minOrder: 2000,
-      paymentRequirement: 'ICICI Credit',
+      platform: 'District',
+      domain: 'district.in',
+      category: 'Entertainment',
+      code: 'DISTNIGHT200',
+      title: 'Flat ₹200 OFF Weekend Dining',
+      minOrder: 999,
+      paymentRequirement: 'Axis Credit',
       expiryDate: '2027-02-28',
       stackable: true,
     },
@@ -55,8 +60,12 @@ interface IngestResult {
 export default function AdminPage() {
   const { coupons, user, signInWithGoogle, refreshCoupons, pushToast } = useApp();
 
-  const [tab, setTab] = useState<'analytics' | 'ingest'>('analytics');
+  const [tab, setTab] = useState<'analytics' | 'manage' | 'ingest'>('analytics');
   const [nowMs, setNowMs] = useState<number | null>(null);
+  const [manageQuery, setManageQuery] = useState('');
+  const [busyId, setBusyId] = useState<string | null>(null);
+  const [expiryEdits, setExpiryEdits] = useState<Record<string, string>>({});
+  const [exporting, setExporting] = useState<'json' | 'csv' | null>(null);
 
   const [mode, setMode] = useState<'raw' | 'json'>('raw');
   const [feedName, setFeedName] = useState('admin-console');
@@ -123,7 +132,96 @@ export default function AdminPage() {
     };
   }, [coupons, nowMs]);
 
+  const managedCoupons = useMemo(() => {
+    const q = manageQuery.trim().toLowerCase();
+    if (!q) return coupons;
+    return coupons.filter(
+      (c) =>
+        c.platform.toLowerCase().includes(q) ||
+        c.code.toLowerCase().includes(q) ||
+        c.domain.toLowerCase().includes(q) ||
+        c.title.toLowerCase().includes(q),
+    );
+  }, [coupons, manageQuery]);
+
   const isAdmin = Boolean(user && user.email === ADMIN_EMAIL);
+
+  const handleExport = async (format: 'json' | 'csv') => {
+    if (!user) return;
+    setExporting(format);
+    try {
+      const idToken = await user.getIdToken();
+      const res = await fetch(`/api/coupons/export?format=${format}`, {
+        headers: { Authorization: `Bearer ${idToken}` },
+      });
+      if (!res.ok) {
+        pushToast(`Export failed (${res.status})`, 'error');
+        return;
+      }
+      const blob = await res.blob();
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `codepulse-coupons-${new Date().toISOString().slice(0, 10)}.${format}`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      pushToast(`Downloaded ${format.toUpperCase()} backup`, 'success');
+    } catch {
+      pushToast('Network error while exporting backup', 'error');
+    } finally {
+      setExporting(null);
+    }
+  };
+
+  const handleUpdateExpiry = async (id: string, expiryDate: string, label: string) => {
+    if (!user) return;
+    setBusyId(id);
+    try {
+      const idToken = await user.getIdToken();
+      const res = await fetch(`/api/coupons/${encodeURIComponent(id)}`, {
+        method: 'PATCH',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${idToken}`,
+        },
+        body: JSON.stringify({ expiryDate }),
+      });
+      if (!res.ok) {
+        pushToast('Failed to update coupon', 'error');
+        return;
+      }
+      await refreshCoupons();
+      pushToast(label, 'success');
+    } catch {
+      pushToast('Network error while updating coupon', 'error');
+    } finally {
+      setBusyId(null);
+    }
+  };
+
+  const handleDeleteCoupon = async (id: string, code: string) => {
+    if (!user) return;
+    setBusyId(id);
+    try {
+      const idToken = await user.getIdToken();
+      const res = await fetch(`/api/coupons/${encodeURIComponent(id)}`, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${idToken}` },
+      });
+      if (!res.ok) {
+        pushToast('Failed to delete coupon', 'error');
+        return;
+      }
+      await refreshCoupons();
+      pushToast(`Deleted ${code}`, 'info');
+    } catch {
+      pushToast('Network error while deleting coupon', 'error');
+    } finally {
+      setBusyId(null);
+    }
+  };
 
   const handleIngest = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -200,7 +298,7 @@ export default function AdminPage() {
             Admin Console
           </h1>
           <p className="text-xs text-[var(--text-secondary)]">
-            Sign in with the verified workspace owner account to view coupon analytics and bulk-import promo feeds.
+            Sign in with the verified workspace owner account to manage offers, view analytics, export backups, and bulk-import promo feeds.
           </p>
         </div>
         <button
@@ -231,50 +329,68 @@ export default function AdminPage() {
     );
   }
 
+  const addDaysIso = (days: number) =>
+    new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
+
   return (
     <div className="space-y-6">
-      <section className="flex flex-col sm:flex-row sm:items-end justify-between gap-4">
+      <section className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
         <div className="space-y-1.5">
           <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-[var(--text-primary)] flex items-center gap-2.5">
             <Shield className="w-6 h-6 text-emerald-500" />
             Admin Console
           </h1>
           <p className="text-sm text-[var(--text-secondary)]">
-            Monitor live verification health, expiring offers, and community submissions, or bulk-ingest new promo feeds.
+            Analytics, offer expiry/archive controls, JSON/CSV backups, and bulk deal ingestion.
           </p>
         </div>
 
-        <div className="inline-flex rounded-xl p-1 bg-[var(--surface-elevated)] border border-[var(--surface-border)] self-start">
+        <div className="flex items-center gap-2 flex-wrap">
           <button
             type="button"
-            onClick={() => setTab('analytics')}
-            className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
-              tab === 'analytics'
-                ? 'bg-emerald-500 text-zinc-950'
-                : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-            }`}
+            disabled={exporting !== null}
+            onClick={() => void handleExport('json')}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium card-surface text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer disabled:opacity-60"
           >
-            <BarChart3 className="w-3.5 h-3.5" />
-            Overview & Analytics
+            <Download className="w-3.5 h-3.5" />
+            {exporting === 'json' ? 'Exporting...' : 'Export JSON'}
           </button>
           <button
             type="button"
-            onClick={() => setTab('ingest')}
-            className={`inline-flex items-center gap-1.5 px-3.5 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
-              tab === 'ingest'
-                ? 'bg-emerald-500 text-zinc-950'
-                : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-            }`}
+            disabled={exporting !== null}
+            onClick={() => void handleExport('csv')}
+            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium card-surface text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer disabled:opacity-60"
           >
-            <Upload className="w-3.5 h-3.5" />
-            Deal Ingest
+            <Download className="w-3.5 h-3.5" />
+            {exporting === 'csv' ? 'Exporting...' : 'Export CSV'}
           </button>
+
+          <div className="inline-flex rounded-xl p-1 bg-[var(--surface-elevated)] border border-[var(--surface-border)]">
+            {[
+              { id: 'analytics', label: 'Analytics', icon: BarChart3 },
+              { id: 'manage', label: 'Manage Offers', icon: Settings2 },
+              { id: 'ingest', label: 'Deal Ingest', icon: Upload },
+            ].map(({ id, label, icon: Icon }) => (
+              <button
+                key={id}
+                type="button"
+                onClick={() => setTab(id as 'analytics' | 'manage' | 'ingest')}
+                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
+                  tab === id
+                    ? 'bg-emerald-500 text-zinc-950'
+                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                }`}
+              >
+                <Icon className="w-3.5 h-3.5" />
+                {label}
+              </button>
+            ))}
+          </div>
         </div>
       </section>
 
-      {tab === 'analytics' ? (
+      {tab === 'analytics' && (
         <div className="space-y-6">
-          {/* KPI Grid */}
           <section className="grid grid-cols-2 lg:grid-cols-5 gap-3">
             {[
               { label: 'Active Offers', value: analytics.total, accent: 'text-[var(--text-primary)]' },
@@ -293,7 +409,6 @@ export default function AdminPage() {
           </section>
 
           <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-            {/* Category Breakdown */}
             <section className="lg:col-span-5 card-surface rounded-2xl p-5 space-y-4">
               <h2 className="text-sm font-semibold text-[var(--text-primary)] flex items-center gap-2">
                 <BarChart3 className="w-4 h-4 text-emerald-500" />
@@ -319,7 +434,6 @@ export default function AdminPage() {
               </div>
             </section>
 
-            {/* Top Voted Codes */}
             <section className="lg:col-span-7 card-surface rounded-2xl p-5 space-y-4">
               <h2 className="text-sm font-semibold text-[var(--text-primary)] flex items-center gap-2">
                 <ThumbsUp className="w-4 h-4 text-emerald-500" />
@@ -357,7 +471,6 @@ export default function AdminPage() {
           </div>
 
           <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-            {/* Expiring Soon Watchlist */}
             <section className="card-surface rounded-2xl p-5 space-y-3">
               <h2 className="text-sm font-semibold text-[var(--text-primary)] flex items-center gap-2">
                 <Clock className="w-4 h-4 text-amber-500" />
@@ -390,7 +503,6 @@ export default function AdminPage() {
               )}
             </section>
 
-            {/* Community Submissions */}
             <section className="card-surface rounded-2xl p-5 space-y-3">
               <h2 className="text-sm font-semibold text-[var(--text-primary)] flex items-center gap-2">
                 <Users className="w-4 h-4 text-amber-500" />
@@ -419,7 +531,103 @@ export default function AdminPage() {
             </section>
           </div>
         </div>
-      ) : (
+      )}
+
+      {tab === 'manage' && (
+        <section className="card-surface rounded-2xl p-5 space-y-4">
+          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+            <div className="relative flex-1 max-w-md">
+              <Search className="w-4 h-4 text-[var(--text-muted)] absolute left-3 top-1/2 -translate-y-1/2" />
+              <input
+                type="text"
+                value={manageQuery}
+                onChange={(e) => setManageQuery(e.target.value)}
+                placeholder="Filter by brand, domain, or promo code..."
+                className="w-full rounded-xl pl-9 pr-3 py-2 text-xs bg-[var(--surface-elevated)] border border-[var(--surface-border)] text-[var(--text-primary)] focus:outline-none focus:border-emerald-500/60"
+              />
+            </div>
+            <span className="text-xs font-mono text-[var(--text-muted)] tabular-nums">
+              {managedCoupons.length} offers
+            </span>
+          </div>
+
+          <div className="divide-y divide-[var(--surface-border)] max-h-[600px] overflow-y-auto pr-1">
+            {managedCoupons.map((c) => {
+              const editDate = expiryEdits[c.id] ?? c.expiryDate;
+              const busy = busyId === c.id;
+              return (
+                <div
+                  key={c.id}
+                  className="py-3 flex flex-col lg:flex-row lg:items-center justify-between gap-3 text-xs"
+                >
+                  <div className="min-w-0 flex-1">
+                    <div className="flex items-center gap-2 flex-wrap">
+                      <span className="font-semibold text-[var(--text-primary)]">{c.platform}</span>
+                      <code className="font-mono text-[11px] px-1.5 py-0.5 rounded bg-[var(--surface-elevated)] border border-[var(--surface-border)]">
+                        {c.code}
+                      </code>
+                      <span className="text-[11px] text-[var(--text-muted)]">{c.domain}</span>
+                    </div>
+                    <p className="text-[var(--text-secondary)] truncate mt-0.5">{c.title}</p>
+                  </div>
+
+                  <div className="flex items-center gap-2 flex-wrap shrink-0">
+                    <input
+                      type="date"
+                      value={editDate}
+                      onChange={(e) =>
+                        setExpiryEdits((prev) => ({ ...prev, [c.id]: e.target.value }))
+                      }
+                      aria-label={`Expiry date for ${c.code}`}
+                      className="rounded-lg px-2 py-1 text-[11px] font-mono bg-[var(--surface-elevated)] border border-[var(--surface-border)] text-[var(--text-primary)]"
+                    />
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() => void handleUpdateExpiry(c.id, editDate, `Updated expiry for ${c.code}`)}
+                      className="px-2.5 py-1 rounded-lg bg-emerald-500/15 border border-emerald-500/35 text-emerald-700 dark:text-emerald-300 font-semibold cursor-pointer disabled:opacity-50"
+                    >
+                      Save
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      onClick={() =>
+                        void handleUpdateExpiry(c.id, addDaysIso(30), `Extended ${c.code} by +30d`)
+                      }
+                      className="px-2 py-1 rounded-lg border border-[var(--surface-border)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer disabled:opacity-50"
+                    >
+                      +30d
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      title="Archive (mark expired yesterday)"
+                      onClick={() =>
+                        void handleUpdateExpiry(c.id, addDaysIso(-1), `Archived ${c.code}`)
+                      }
+                      className="p-1.5 rounded-lg border border-[var(--surface-border)] text-amber-600 dark:text-amber-400 hover:border-amber-500/40 cursor-pointer disabled:opacity-50"
+                    >
+                      <Archive className="w-3.5 h-3.5" />
+                    </button>
+                    <button
+                      type="button"
+                      disabled={busy}
+                      title={`Delete ${c.code}`}
+                      onClick={() => void handleDeleteCoupon(c.id, c.code)}
+                      className="p-1.5 rounded-lg border border-[var(--surface-border)] text-rose-600 dark:text-rose-400 hover:border-rose-500/40 cursor-pointer disabled:opacity-50"
+                    >
+                      <Trash2 className="w-3.5 h-3.5" />
+                    </button>
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </section>
+      )}
+
+      {tab === 'ingest' && (
         <form onSubmit={handleIngest} className="card-surface rounded-2xl p-5 sm:p-6 space-y-4 max-w-4xl">
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
             <div className="inline-flex rounded-xl p-1 bg-[var(--surface-elevated)] border border-[var(--surface-border)] self-start">

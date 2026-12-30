@@ -22,15 +22,19 @@ async function ensureSeeded(): Promise<void> {
   if (!globalThis.__codepulseSeedPromise) {
     globalThis.__codepulseSeedPromise = (async () => {
       const db = getAdminDb();
-      const check = await db.collection(COUPONS_COLLECTION).limit(1).get();
-      if (!check.empty) return;
+      const existingSnap = await db.collection(COUPONS_COLLECTION).select().get();
+      const existingIds = new Set(existingSnap.docs.map((d) => d.id));
+      const missing = SEED_COUPONS.filter((c) => !existingIds.has(c.id));
+      if (missing.length === 0) return;
 
-      const batch = db.batch();
-      for (const coupon of SEED_COUPONS) {
-        const ref = db.collection(COUPONS_COLLECTION).doc(coupon.id);
-        batch.set(ref, stripUndefined({ ...coupon }));
+      for (let i = 0; i < missing.length; i += 400) {
+        const batch = db.batch();
+        for (const coupon of missing.slice(i, i + 400)) {
+          const ref = db.collection(COUPONS_COLLECTION).doc(coupon.id);
+          batch.set(ref, stripUndefined({ ...coupon }));
+        }
+        await batch.commit();
       }
-      await batch.commit();
     })().catch((err) => {
       globalThis.__codepulseSeedPromise = undefined;
       throw err;
@@ -332,3 +336,47 @@ export async function ingestCoupons(
 
   return { added, updated, skipped };
 }
+
+export async function updateCoupon(
+  id: string,
+  patch: Partial<Pick<Coupon, 'title' | 'minOrder' | 'expiryDate' | 'stackable' | 'paymentRequirement'>>,
+): Promise<CouponWithMeta | null> {
+  await ensureSeeded();
+  const db = getAdminDb();
+  const ref = db.collection(COUPONS_COLLECTION).doc(id);
+  const snap = await ref.get();
+  if (!snap.exists) return null;
+
+  const updates: Partial<Coupon> = {};
+  if (typeof patch.title === 'string' && patch.title.trim()) {
+    updates.title = patch.title.trim();
+  }
+  if (patch.minOrder !== undefined && Number.isFinite(Number(patch.minOrder))) {
+    updates.minOrder = Math.max(0, Number(patch.minOrder));
+  }
+  if (typeof patch.expiryDate === 'string' && patch.expiryDate.trim()) {
+    updates.expiryDate = patch.expiryDate.trim();
+  }
+  if (typeof patch.stackable === 'boolean') {
+    updates.stackable = patch.stackable;
+  }
+  if (patch.paymentRequirement !== undefined) {
+    updates.paymentRequirement = patch.paymentRequirement || null;
+  }
+  updates.lastVerifiedAt = new Date().toISOString();
+
+  await ref.update(updates);
+  const merged = { ...(snap.data() as Coupon), ...updates, id: snap.id };
+  return attachMeta(merged);
+}
+
+export async function deleteCoupon(id: string): Promise<boolean> {
+  await ensureSeeded();
+  const db = getAdminDb();
+  const ref = db.collection(COUPONS_COLLECTION).doc(id);
+  const snap = await ref.get();
+  if (!snap.exists) return false;
+  await ref.delete();
+  return true;
+}
+

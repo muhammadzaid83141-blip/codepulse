@@ -32,6 +32,9 @@ describe('coupon-utils core helpers', () => {
     assert.equal(normalizeDomain('https://www.myntra.com/sports-shoes/nike/123'), 'myntra.com');
     assert.equal(normalizeDomain('https://store.steampowered.com/app/570'), 'steampowered.com');
     assert.equal(normalizeDomain('https://m.uber.com/looking'), 'uber.com');
+    assert.equal(normalizeDomain('https://www.bigbasket.com/basket/'), 'bigbasket.com');
+    assert.equal(normalizeDomain('https://www.district.in/dining/bengaluru'), 'district.in');
+    assert.equal(normalizeDomain('https://online.kfc.co.in/menu'), 'online.kfc.co.in');
   });
 
   it('classifies expiry statuses accurately', () => {
