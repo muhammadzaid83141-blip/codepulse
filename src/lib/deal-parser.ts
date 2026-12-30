@@ -1,5 +1,5 @@
-import { PAYMENT_INSTRUMENTS, PLATFORM_DIRECTORY } from '@/data/coupons';
-import type { CouponCategory, NewCouponPayload, PaymentInstrumentId } from '@/types/coupon';
+import { PAYMENT_INSTRUMENTS, PLATFORM_DIRECTORY } from '../data/coupons';
+import type { CouponCategory, NewCouponPayload, PaymentInstrumentId } from '../types/coupon';
 
 const DEFAULT_EXPIRY = () => {
   const dt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);

@@ -42,4 +42,6 @@ next-env.d.ts
 
 # local runtime coupon store
 /.codepulse-data/
+/.test-dist/
+
 

@@ -17,9 +17,30 @@ const geistMono = Geist_Mono({
 });
 
 export const metadata: Metadata = {
+  metadataBase: new URL('https://codepulse-deals.cloud.run'),
   title: 'CodePulse — Verified Coupons, Bank Offers & Smart Stacking',
   description:
     'Live success-rate coupon hub with payment-first wallet matching, Smart URL Analyzer, and Chrome Extension for Indian & global platforms.',
+  openGraph: {
+    title: 'CodePulse — Verified Coupons & Smart Stacking',
+    description:
+      'Live success-rate scores, payment-first wallet filtering, and stackable bank/UPI offers across 16+ platforms.',
+    url: 'https://codepulse-deals.cloud.run',
+    siteName: 'CodePulse',
+    images: [{ url: '/og-image.png', width: 1200, height: 630, alt: 'CodePulse Coupon Hub' }],
+    type: 'website',
+  },
+  twitter: {
+    card: 'summary_large_image',
+    title: 'CodePulse — Verified Coupons & Smart Stacking',
+    description:
+      'Live success-rate scores, payment-first wallet filtering, and stackable bank/UPI offers.',
+    images: ['/og-image.png'],
+  },
+  icons: {
+    icon: '/icons/icon-192.png',
+    apple: '/icons/apple-touch-icon.png',
+  },
 };
 
 const themeInitScript = `

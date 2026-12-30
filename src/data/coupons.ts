@@ -1,4 +1,4 @@
-import type { Coupon, CouponCategory, PaymentInstrument } from '@/types/coupon';
+import type { Coupon, CouponCategory, PaymentInstrument } from '../types/coupon';
 
 export const CATEGORIES: Array<'All' | CouponCategory> = [
   'All',

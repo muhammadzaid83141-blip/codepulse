@@ -1,11 +1,11 @@
-import { PLATFORM_DIRECTORY } from '@/data/coupons';
+import { PLATFORM_DIRECTORY } from '../data/coupons';
 import type {
   Coupon,
   CouponWithMeta,
   PaymentInstrumentId,
   StackOfferBreakdown,
   StackingResult,
-} from '@/types/coupon';
+} from '../types/coupon';
 
 export function getSuccessRate(workedCount: number, expiredCount: number): number | null {
   const total = workedCount + expiredCount;
@@ -59,11 +59,13 @@ export function getExpiryStatus(
   dateStr: string,
   nowMs: number,
 ): { status: 'expired' | 'expiring-soon' | 'active'; label: string; daysLeft: number } {
-  const end = new Date(`${dateStr}T23:59:59Z`).getTime();
-  if (Number.isNaN(end)) {
+  const endDate = new Date(`${dateStr}T00:00:00Z`);
+  if (Number.isNaN(endDate.getTime())) {
     return { status: 'active', label: `Exp ${dateStr}`, daysLeft: 999 };
   }
-  const diffDays = Math.ceil((end - nowMs) / (1000 * 60 * 60 * 24));
+  const nowDate = new Date(nowMs);
+  const todayUtc = Date.UTC(nowDate.getUTCFullYear(), nowDate.getUTCMonth(), nowDate.getUTCDate());
+  const diffDays = Math.round((endDate.getTime() - todayUtc) / (1000 * 60 * 60 * 24));
   if (diffDays < 0) {
     return { status: 'expired', label: 'Expired', daysLeft: diffDays };
   }
@@ -110,14 +112,28 @@ export function normalizeDomain(input: string): string {
 
   hostname = hostname.replace(/^(www|m|store|open|shop|app)\./i, '');
 
-  const matched = PLATFORM_DIRECTORY.find(
+  const exactMatch = PLATFORM_DIRECTORY.find(
     (entry) =>
       hostname === entry.domain ||
       hostname.endsWith(`.${entry.domain}`) ||
-      entry.aliases.some((alias) => hostname === alias || hostname.includes(alias.replace(/\..+$/, ''))),
+      entry.aliases.some((alias) => {
+        const clean = alias.toLowerCase().replace(/^(www|m|store|open|shop|app)\./i, '');
+        return hostname === clean || hostname.endsWith(`.${clean}`);
+      }),
+  );
+  if (exactMatch) return exactMatch.domain;
+
+  const tokenMatch = PLATFORM_DIRECTORY.find((entry) =>
+    entry.aliases.some((alias) => {
+      const token = alias
+        .toLowerCase()
+        .replace(/^(www|m|store|open|shop|app)\./i, '')
+        .replace(/\..+$/, '');
+      return token.length >= 3 && hostname.includes(token);
+    }),
   );
 
-  return matched ? matched.domain : hostname;
+  return tokenMatch ? tokenMatch.domain : hostname;
 }
 
 export function findPlatformByQuery(input: string) {
