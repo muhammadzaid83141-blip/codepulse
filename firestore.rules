@@ -9,9 +9,12 @@ rules_version = '2';
 // 2. Collection couponVotes (ID: "{couponId}_{uid}") -> server-only vote ledger preventing
 //    duplicate or forged vote counts. Fields: couponId (string), uid (string), vote (string), updatedAt (string).
 // 3. Collection userPreferences (ID: uid string) -> private per-user saved payment instruments & bookmarks.
-//    Fields: ownerId (string, required, immutable), wallet (list of strings, max 15, required),
-//    savedIds (list of strings, max 200, required), matchWalletOnly (bool, required),
-//    updatedAt (string, ISO timestamp, size <= 40, required).
+//    Fields:
+//      - ownerId (string, required, immutable, size 1..128)
+//      - wallet (list of valid payment instrument strings, unique, max 15, required)
+//      - savedIds (list of coupon ID strings, unique, max 200, required; first/last elements checked as string <= 100)
+//      - matchWalletOnly (bool, required)
+//      - updatedAt (string, ISO-8601 UTC timestamp, size 1..40, required)
 //
 // Access Matrix:
 // - coupons/{couponId}: get/list/create/update/delete -> backend Admin SDK only (client denied).
@@ -33,36 +36,66 @@ service cloud.firestore {
       return isAuthenticated() && request.auth.uid == userId;
     }
 
-    function hasRequiredFields(fields) {
-      return request.resource.data.keys().hasAll(fields);
+    function hasRequiredFields(data, fields) {
+      return data.keys().hasAll(fields);
     }
 
-    function hasOnlyAllowedFields(fields) {
-      return request.resource.data.keys().hasOnly(fields);
+    function hasOnlyAllowedFields(data, fields) {
+      return data.keys().hasOnly(fields);
     }
 
     function areImmutableFieldsUnchanged(fields) {
       return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
     }
 
-    function isValidString(val, maxLen) {
-      return val is string && val.size() <= maxLen;
+    function isValidIsoTimestamp(val) {
+      return val is string
+        && val.size() > 0
+        && val.size() <= 40
+        && val.matches('^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}([.]\\d+)?Z$');
+    }
+
+    function isValidWalletList(wallet) {
+      return wallet is list
+        && wallet.size() <= 15
+        && wallet.size() == wallet.toSet().size()
+        && wallet.hasOnly([
+          'HDFC Credit',
+          'ICICI Credit',
+          'SBI Credit',
+          'Axis Credit',
+          'Kotak Debit',
+          'OneCard',
+          'PhonePe',
+          'Google Pay',
+          'Paytm UPI',
+          'Amazon Pay Balance',
+          'CRED Pay'
+        ]);
+    }
+
+    function isValidSavedIdItem(val) {
+      return val is string && val.size() > 0 && val.size() <= 100;
+    }
+
+    function isValidSavedIdsList(savedIds) {
+      return savedIds is list
+        && savedIds.size() <= 200
+        && savedIds.size() == savedIds.toSet().size()
+        && (savedIds.size() == 0
+          || (isValidSavedIdItem(savedIds[0]) && isValidSavedIdItem(savedIds[savedIds.size() - 1])));
     }
 
     function isValidUserPreferences(data) {
-      return hasRequiredFields(['ownerId', 'wallet', 'savedIds', 'matchWalletOnly', 'updatedAt'])
-        && hasOnlyAllowedFields(['ownerId', 'wallet', 'savedIds', 'matchWalletOnly', 'updatedAt'])
+      return hasRequiredFields(data, ['ownerId', 'wallet', 'savedIds', 'matchWalletOnly', 'updatedAt'])
+        && hasOnlyAllowedFields(data, ['ownerId', 'wallet', 'savedIds', 'matchWalletOnly', 'updatedAt'])
         && data.ownerId is string
         && data.ownerId.size() > 0
         && data.ownerId.size() <= 128
-        && data.wallet is list
-        && data.wallet.size() <= 15
-        && data.wallet.size() == data.wallet.toSet().size()
-        && data.savedIds is list
-        && data.savedIds.size() <= 200
-        && data.savedIds.size() == data.savedIds.toSet().size()
+        && isValidWalletList(data.wallet)
+        && isValidSavedIdsList(data.savedIds)
         && data.matchWalletOnly is bool
-        && isValidString(data.updatedAt, 40);
+        && isValidIsoTimestamp(data.updatedAt);
     }
 
     // Server-managed coupon catalog and transactional vote ledger

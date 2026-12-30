@@ -78,7 +78,9 @@
     window.location.hostname === "localhost" ||
     window.location.hostname === "127.0.0.1" ||
     window.location.hostname === "codepulse-88227159676.asia-east1.run.app" ||
-    window.location.hostname === "codepulse-c7xkvhzsua-de.a.run.app";
+    window.location.hostname === "codepulse-c7xkvhzsua-de.a.run.app" ||
+    window.location.hostname === "codepulse-deals.cloud.run" ||
+    window.location.hostname === "codepulse-india.cloud.run";
 
   if (isCodePulseApp) {
     syncWalletFromWebApp();

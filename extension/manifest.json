@@ -33,6 +33,8 @@
         "http://localhost:3000/*",
         "https://codepulse-88227159676.asia-east1.run.app/*",
         "https://codepulse-c7xkvhzsua-de.a.run.app/*",
+        "https://codepulse-deals.cloud.run/*",
+        "https://codepulse-india.cloud.run/*",
         "https://*.amazon.in/*",
         "https://*.flipkart.com/*",
         "https://*.swiggy.com/*",
