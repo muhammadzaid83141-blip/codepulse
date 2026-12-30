@@ -6,6 +6,7 @@ const BASE_URL = 'https://codepulse-deals.cloud.run';
 export default function sitemap(): MetadataRoute.Sitemap {
   const staticRoutes: MetadataRoute.Sitemap = [
     { url: `${BASE_URL}/`, changeFrequency: 'hourly', priority: 1 },
+    { url: `${BASE_URL}/stores`, changeFrequency: 'daily', priority: 0.95 },
     { url: `${BASE_URL}/analyze`, changeFrequency: 'daily', priority: 0.9 },
     { url: `${BASE_URL}/wallet`, changeFrequency: 'weekly', priority: 0.8 },
     { url: `${BASE_URL}/saved`, changeFrequency: 'weekly', priority: 0.6 },

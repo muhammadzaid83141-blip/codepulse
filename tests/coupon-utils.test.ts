@@ -35,6 +35,10 @@ describe('coupon-utils core helpers', () => {
     assert.equal(normalizeDomain('https://www.bigbasket.com/basket/'), 'bigbasket.com');
     assert.equal(normalizeDomain('https://www.district.in/dining/bengaluru'), 'district.in');
     assert.equal(normalizeDomain('https://online.kfc.co.in/menu'), 'online.kfc.co.in');
+    assert.equal(normalizeDomain('https://www.firstcry.com/toys'), 'firstcry.com');
+    assert.equal(normalizeDomain('https://pharmeasy.in/diagnostics'), 'pharmeasy.in');
+    assert.equal(normalizeDomain('https://www.redbus.in/bus-tickets'), 'redbus.in');
+    assert.equal(normalizeDomain('https://www.ixigo.com/flights'), 'ixigo.com');
   });
 
   it('classifies expiry statuses accurately', () => {
@@ -59,7 +63,9 @@ describe('coupon-utils core helpers', () => {
 
 describe('computeBestStack Stacking Engine', () => {
   it('stacks Myntra platform code + HDFC Credit offer accurately on ₹3,499', () => {
-    const myntra = SEED_COUPONS.filter((c) => c.domain === 'myntra.com').map(attachMeta);
+    const myntra = SEED_COUPONS.filter(
+      (c) => c.domain === 'myntra.com' && c.id !== 'my-mega-80',
+    ).map(attachMeta);
     const result = computeBestStack(
       myntra,
       3499,
@@ -78,8 +84,27 @@ describe('computeBestStack Stacking Engine', () => {
     );
   });
 
-  it('filters out bank offers not present in the user wallet', () => {
+  it('picks 80% OFF mega offer when it beats a stacked pair on ₹3,499', () => {
     const myntra = SEED_COUPONS.filter((c) => c.domain === 'myntra.com').map(attachMeta);
+    const result = computeBestStack(
+      myntra,
+      3499,
+      ['HDFC Credit', 'PhonePe', 'Google Pay'],
+      true,
+      'myntra.com',
+      'Myntra',
+    );
+
+    assert.equal(result.appliedOffers.length, 1);
+    assert.equal(result.appliedOffers[0].coupon.code, 'MYNMEGA80');
+    assert.equal(result.totalSavings, 2500);
+    assert.equal(result.finalPayable, 999);
+  });
+
+  it('filters out bank offers not present in the user wallet', () => {
+    const myntra = SEED_COUPONS.filter(
+      (c) => c.domain === 'myntra.com' && c.id !== 'my-mega-80',
+    ).map(attachMeta);
     const result = computeBestStack(myntra, 3499, ['PhonePe'], true, 'myntra.com', 'Myntra');
 
     assert.equal(result.appliedOffers.length, 1);

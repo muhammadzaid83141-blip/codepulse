@@ -16,3 +16,4 @@ coverage/
 extension.zip
 .test-dist/
 tests/
+scripts/

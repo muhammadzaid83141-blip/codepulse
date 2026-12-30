@@ -1,0 +1,96 @@
+name: Deal Freshness Monitor
+
+on:
+  schedule:
+    # Daily at 03:00 UTC (08:30 AM IST)
+    - cron: '0 3 * * *'
+  workflow_dispatch:
+
+jobs:
+  audit-freshness:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check live CodePulse catalog freshness & health
+        env:
+          BASE_URL: https://codepulse-deals.cloud.run
+        run: |
+          node - <<'EOF'
+          const fs = require('node:fs');
+          const base = process.env.BASE_URL;
+
+          async function run() {
+            const pages = ['/', '/stores', '/analyze', '/wallet', '/saved', '/submit', '/sitemap.xml', '/sw.js', '/manifest.webmanifest'];
+            const pageResults = [];
+            for (const p of pages) {
+              const res = await fetch(base + p);
+              pageResults.push({ path: p, status: res.status });
+            }
+
+            const apiRes = await fetch(base + '/api/coupons');
+            if (!apiRes.ok) throw new Error(`API failed: ${apiRes.status}`);
+            const data = await apiRes.json();
+            const coupons = data.coupons || [];
+
+            const now = Date.now();
+            const todayUtc = new Date(now).toISOString().slice(0, 10);
+            const todayMs = new Date(`${todayUtc}T00:00:00Z`).getTime();
+
+            const expired = [];
+            const expiringSoon = [];
+            const lowSuccess = [];
+            const megaCount = coupons.filter((c) => c.discountType === 'percent' && c.discountValue >= 75).length;
+            const cashbackCount = coupons.filter((c) => c.offerKind === 'cashback').length;
+
+            for (const c of coupons) {
+              const endMs = new Date(`${c.expiryDate}T00:00:00Z`).getTime();
+              if (!Number.isNaN(endMs)) {
+                const days = Math.round((endMs - todayMs) / 86_400_000);
+                if (days < 0) expired.push(`${c.platform} \`${c.code}\` (expired ${c.expiryDate})`);
+                else if (days <= 7) expiringSoon.push(`${c.platform} \`${c.code}\` (${days}d left)`);
+              }
+              if (typeof c.successRate === 'number' && c.totalVotes >= 10 && c.successRate < 65) {
+                lowSuccess.push(`${c.platform} \`${c.code}\` (${c.successRate}% of ${c.totalVotes} votes)`);
+              }
+            }
+
+            const lines = [
+              `## CodePulse Deal Freshness Report (${todayUtc})`,
+              `- **Total Offers:** ${coupons.length}`,
+              `- **Platforms:** ${new Set(coupons.map((c) => c.domain)).size}`,
+              `- **75%+ OFF Mega Offers:** ${megaCount}`,
+              `- **Cashback Offers:** ${cashbackCount}`,
+              `- **Expired:** ${expired.length}`,
+              `- **Expiring in ≤7 days:** ${expiringSoon.length}`,
+              `- **Low Success (<65%):** ${lowSuccess.length}`,
+              '',
+              '### Page Health',
+              ...pageResults.map((r) => `- \`${r.path}\`: HTTP ${r.status}`),
+            ];
+
+            if (expired.length) {
+              lines.push('', '### Expired Offers', ...expired.slice(0, 20).map((s) => `- ${s}`));
+            }
+            if (expiringSoon.length) {
+              lines.push('', '### Expiring Within 7 Days', ...expiringSoon.slice(0, 20).map((s) => `- ${s}`));
+            }
+            if (lowSuccess.length) {
+              lines.push('', '### Low Success Rate Watchlist', ...lowSuccess.slice(0, 20).map((s) => `- ${s}`));
+            }
+
+            const summary = lines.join('\n') + '\n';
+            console.log(summary);
+            if (process.env.GITHUB_STEP_SUMMARY) {
+              fs.appendFileSync(process.env.GITHUB_STEP_SUMMARY, summary);
+            }
+
+            const failedPages = pageResults.filter((r) => r.status !== 200);
+            if (failedPages.length > 0) {
+              throw new Error(`Health check failed: ${failedPages.map((p) => `${p.path}=${p.status}`).join(', ')}`);
+            }
+          }
+
+          run().catch((err) => {
+            console.error(err);
+            process.exit(1);
+          });
+          EOF

@@ -24,11 +24,13 @@ import {
 import type { Category } from '@/types/coupon';
 
 type SortOption = 'score' | 'savings' | 'recent';
+type DealFilter = 'all' | 'mega' | 'cashback' | 'stackable';
 
 export default function HomePage() {
   const { coupons, wallet, matchWalletOnly, toggleMatchWallet, openSubmitModal } = useApp();
   const [search, setSearch] = useState('');
   const [category, setCategory] = useState<Category>('All');
+  const [dealFilter, setDealFilter] = useState<DealFilter>('all');
   const [sortBy, setSortBy] = useState<SortOption>('score');
   const searchRef = useRef<HTMLInputElement>(null);
 
@@ -83,6 +85,16 @@ export default function HomePage() {
     return counts;
   }, [coupons]);
 
+  const dealFilterCounts = useMemo(
+    () => ({
+      all: coupons.length,
+      mega: coupons.filter((c) => c.discountType === 'percent' && c.discountValue >= 75).length,
+      cashback: coupons.filter((c) => c.offerKind === 'cashback').length,
+      stackable: coupons.filter((c) => c.stackable).length,
+    }),
+    [coupons],
+  );
+
   const filteredCoupons = useMemo(() => {
     const q = search.trim().toLowerCase();
     const norm = q ? normalizeDomain(q) : '';
@@ -90,6 +102,11 @@ export default function HomePage() {
     const matched = coupons.filter((c) => {
       if (category !== 'All' && c.category !== category) return false;
       if (matchWalletOnly && !isCouponWalletEligible(c, wallet)) return false;
+      if (dealFilter === 'mega' && !(c.discountType === 'percent' && c.discountValue >= 75)) {
+        return false;
+      }
+      if (dealFilter === 'cashback' && c.offerKind !== 'cashback') return false;
+      if (dealFilter === 'stackable' && !c.stackable) return false;
 
       if (!q) return true;
       return (
@@ -121,11 +138,12 @@ export default function HomePage() {
       if (scoreB !== scoreA) return scoreB - scoreA;
       return b.workedCount - a.workedCount;
     });
-  }, [coupons, category, search, matchWalletOnly, wallet, sortBy]);
+  }, [coupons, category, search, matchWalletOnly, wallet, sortBy, dealFilter]);
 
   const resetFilters = () => {
     setSearch('');
     setCategory('All');
+    setDealFilter('all');
     setSortBy('score');
   };
 
@@ -308,6 +326,45 @@ export default function HomePage() {
         </div>
       </section>
 
+      {/* Deal Highlight Filter Strip */}
+      <section className="flex items-center justify-between gap-3 flex-wrap">
+        <div className="flex items-center gap-1.5 flex-wrap">
+          {[
+            { id: 'all', label: 'All Deals', count: dealFilterCounts.all },
+            { id: 'mega', label: '75%+ OFF', count: dealFilterCounts.mega },
+            { id: 'cashback', label: 'Cashback Only', count: dealFilterCounts.cashback },
+            { id: 'stackable', label: 'Stackable Only', count: dealFilterCounts.stackable },
+          ].map((item) => {
+            const active = dealFilter === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setDealFilter(item.id as DealFilter)}
+                className={`px-3 py-1 rounded-lg text-xs font-medium border transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
+                  active && item.id === 'mega'
+                    ? 'bg-amber-500/20 border-amber-500/45 text-amber-700 dark:text-amber-300 font-semibold'
+                    : active
+                      ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300 font-semibold'
+                      : 'bg-[var(--surface-card)] border-[var(--surface-border)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                }`}
+              >
+                <span>{item.label}</span>
+                <span className="font-mono text-[10px] opacity-75 tabular-nums">{item.count}</span>
+              </button>
+            );
+          })}
+        </div>
+
+        <Link
+          href="/stores"
+          className="text-xs font-medium text-emerald-600 dark:text-emerald-400 hover:underline inline-flex items-center gap-1"
+        >
+          Browse all {PLATFORM_DIRECTORY.length} stores
+          <ArrowRight className="w-3.5 h-3.5" />
+        </Link>
+      </section>
+
       {/* Results Header */}
       <div className="flex items-center justify-between gap-2 text-xs text-[var(--text-muted)]">
         <span>
@@ -328,7 +385,7 @@ export default function HomePage() {
           )}
         </span>
 
-        {(search || category !== 'All' || matchWalletOnly) && (
+        {(search || category !== 'All' || matchWalletOnly || dealFilter !== 'all') && (
           <button
             type="button"
             onClick={resetFilters}

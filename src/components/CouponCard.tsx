@@ -9,7 +9,11 @@ import {
   CreditCard,
   Eye,
   EyeOff,
+  Flame,
   Layers,
+  Link2,
+  MessageCircle,
+  Share2,
   ShieldCheck,
   ThumbsDown,
   ThumbsUp,
@@ -51,6 +55,7 @@ export function CouponCard({
   const isSaved = savedIds.includes(coupon.id);
   const [revealed, setRevealed] = useState(false);
   const [copied, setCopied] = useState(false);
+  const [shareOpen, setShareOpen] = useState(false);
   const [bursting, setBursting] = useState(false);
   const [voting, setVoting] = useState(false);
   const [verifiedLabel, setVerifiedLabel] = useState('Today');
@@ -58,6 +63,9 @@ export function CouponCard({
     status: 'expired' | 'expiring-soon' | 'active';
     label: string;
   }>({ status: 'active', label: `Exp ${formatExpiry(coupon.expiryDate)}` });
+
+  const isMegaDiscount = coupon.discountType === 'percent' && coupon.discountValue >= 75;
+  const isCashbackOffer = coupon.offerKind === 'cashback';
 
   useEffect(() => {
     const id = window.requestAnimationFrame(() => {
@@ -72,6 +80,47 @@ export function CouponCard({
   const walletEligible = isCouponWalletEligible(coupon, wallet);
   const estimatedSaving =
     cartValue && cartValue > 0 ? calculateCouponDiscount(coupon, cartValue) : null;
+
+  const deepLink = `https://codepulse-deals.cloud.run/store/${encodeURIComponent(coupon.domain)}?code=${encodeURIComponent(coupon.code)}`;
+  const shareText = `🔥 ${coupon.platform}: ${coupon.title}\nCode: ${coupon.code}${
+    coupon.minOrder > 0 ? ` (Min ${formatINR(coupon.minOrder)})` : ''
+  }${coupon.paymentRequirement ? ` • ${coupon.paymentRequirement}` : ''}\n${deepLink}`;
+
+  const handleCopyDeepLink = async () => {
+    try {
+      await navigator.clipboard.writeText(deepLink);
+    } catch {
+      // ignore fallback
+    }
+    setShareOpen(false);
+    pushToast(`Copied deal link for ${coupon.code}`, 'success');
+  };
+
+  const handleCopyDealText = async () => {
+    try {
+      await navigator.clipboard.writeText(shareText);
+    } catch {
+      // ignore fallback
+    }
+    setShareOpen(false);
+    pushToast(`Copied formatted ${coupon.platform} deal!`, 'success');
+  };
+
+  const handleShareClick = async () => {
+    if (typeof navigator !== 'undefined' && typeof navigator.share === 'function' && window.innerWidth < 640) {
+      try {
+        await navigator.share({
+          title: `${coupon.platform} — ${coupon.title}`,
+          text: shareText,
+          url: deepLink,
+        });
+        return;
+      } catch {
+        // Fall through to popover
+      }
+    }
+    setShareOpen((prev) => !prev);
+  };
 
   const successRate = coupon.successRate;
   const isNeutral = successRate === null;
@@ -177,20 +226,73 @@ export function CouponCard({
                 </span>
               )}
             </div>
-            <button
-              type="button"
-              onClick={() => toggleSaved(coupon.id)}
-              aria-label={isSaved ? 'Remove bookmark' : 'Save coupon'}
-              aria-pressed={isSaved}
-              title={isSaved ? 'Remove from Saved' : 'Save code'}
-              className={`p-1.5 rounded-lg border transition-colors cursor-pointer ${
-                isSaved
-                  ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-600 dark:text-emerald-400'
-                  : 'border-[var(--surface-border)] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:border-[var(--surface-border-strong)]'
-              }`}
-            >
-              <Bookmark className={`w-3.5 h-3.5 ${isSaved ? 'fill-current' : ''}`} />
-            </button>
+            <div className="relative flex items-center gap-1">
+              <button
+                type="button"
+                onClick={() => void handleShareClick()}
+                aria-label="Share deal"
+                title="Share deal"
+                className={`p-1.5 rounded-lg border transition-colors cursor-pointer ${
+                  shareOpen
+                    ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-600 dark:text-emerald-400'
+                    : 'border-[var(--surface-border)] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:border-[var(--surface-border-strong)]'
+                }`}
+              >
+                <Share2 className="w-3.5 h-3.5" />
+              </button>
+
+              <button
+                type="button"
+                onClick={() => toggleSaved(coupon.id)}
+                aria-label={isSaved ? 'Remove bookmark' : 'Save coupon'}
+                aria-pressed={isSaved}
+                title={isSaved ? 'Remove from Saved' : 'Save code'}
+                className={`p-1.5 rounded-lg border transition-colors cursor-pointer ${
+                  isSaved
+                    ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-600 dark:text-emerald-400'
+                    : 'border-[var(--surface-border)] text-[var(--text-muted)] hover:text-[var(--text-primary)] hover:border-[var(--surface-border-strong)]'
+                }`}
+              >
+                <Bookmark className={`w-3.5 h-3.5 ${isSaved ? 'fill-current' : ''}`} />
+              </button>
+
+              {shareOpen && (
+                <div
+                  role="menu"
+                  className="absolute right-0 top-9 z-30 w-44 rounded-xl card-surface shadow-xl p-1.5 space-y-0.5 text-xs animate-fade-up"
+                >
+                  <a
+                    role="menuitem"
+                    href={`https://wa.me/?text=${encodeURIComponent(shareText)}`}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    onClick={() => setShareOpen(false)}
+                    className="flex items-center gap-2 px-2.5 py-2 rounded-lg text-[var(--text-primary)] hover:bg-emerald-500/12 hover:text-emerald-600 dark:hover:text-emerald-400 transition-colors"
+                  >
+                    <MessageCircle className="w-3.5 h-3.5" />
+                    WhatsApp
+                  </a>
+                  <button
+                    role="menuitem"
+                    type="button"
+                    onClick={() => void handleCopyDeepLink()}
+                    className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-[var(--text-primary)] hover:bg-[var(--surface-elevated)] transition-colors cursor-pointer text-left"
+                  >
+                    <Link2 className="w-3.5 h-3.5" />
+                    Copy Deep Link
+                  </button>
+                  <button
+                    role="menuitem"
+                    type="button"
+                    onClick={() => void handleCopyDealText()}
+                    className="w-full flex items-center gap-2 px-2.5 py-2 rounded-lg text-[var(--text-primary)] hover:bg-[var(--surface-elevated)] transition-colors cursor-pointer text-left"
+                  >
+                    <Copy className="w-3.5 h-3.5" />
+                    Copy Deal Text
+                  </button>
+                </div>
+              )}
+            </div>
           </div>
         </div>
 
@@ -215,6 +317,17 @@ export function CouponCard({
 
         {/* Explicit Conditions */}
         <div className="flex flex-wrap gap-1.5">
+          {isMegaDiscount && (
+            <span className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-md bg-amber-500/15 text-amber-700 dark:text-amber-300 border border-amber-500/30">
+              <Flame className="w-3 h-3" />
+              {coupon.discountValue}% OFF
+            </span>
+          )}
+          {isCashbackOffer && (
+            <span className="text-[11px] font-semibold px-2 py-0.5 rounded-md bg-lime-500/12 text-lime-700 dark:text-lime-300 border border-lime-500/30">
+              Cashback
+            </span>
+          )}
           <span className="text-[11px] font-medium px-2 py-0.5 rounded-md bg-[var(--surface-elevated)] text-[var(--text-secondary)] border border-[var(--surface-border)] tabular-nums">
             {coupon.minOrder > 0 ? `Min order ${formatINR(coupon.minOrder)}` : 'No min order'}
           </span>

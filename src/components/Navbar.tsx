@@ -13,6 +13,7 @@ import {
   Plus,
   Search,
   Shield,
+  Store,
   Sun,
   Wallet,
   X,
@@ -25,6 +26,7 @@ const ADMIN_EMAIL = 'muhammadzaid83141@gmail.com';
 
 const NAV_ITEMS = [
   { href: '/', label: 'Explore', icon: Search },
+  { href: '/stores', label: 'Stores', icon: Store },
   { href: '/analyze', label: 'URL Analyzer', icon: Link2 },
   { href: '/wallet', label: 'My Wallet', icon: Wallet },
   { href: '/saved', label: 'Saved', icon: Bookmark },
