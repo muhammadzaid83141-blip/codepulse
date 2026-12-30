@@ -1,7 +1,13 @@
 import { PLATFORM_DIRECTORY, SEED_COUPONS } from '@/data/coupons';
-import { attachMeta, normalizeDomain } from '@/lib/coupon-utils';
+import {
+  attachMeta,
+  getProductScope,
+  isNoBankRequired,
+  isNoMinPurchase,
+  normalizeDomain,
+} from '@/lib/coupon-utils';
 import { getAdminDb } from '@/lib/firebase-admin';
-import type { Coupon, CouponWithMeta, NewCouponPayload, VoteType } from '@/types/coupon';
+import type { Coupon, CouponWithMeta, NewCouponPayload, ProductScope, VoteType } from '@/types/coupon';
 
 const COUPONS_COLLECTION = 'coupons';
 const VOTES_COLLECTION = 'couponVotes';
@@ -64,6 +70,9 @@ export async function listCoupons(filters?: {
   domain?: string;
   category?: string;
   search?: string;
+  scope?: ProductScope;
+  noMin?: boolean;
+  noBank?: boolean;
 }): Promise<CouponWithMeta[]> {
   await ensureSeeded();
   const db = getAdminDb();
@@ -91,6 +100,18 @@ export async function listCoupons(filters?: {
     items = items.filter((c) => c.category.toLowerCase() === cat);
   }
 
+  if (filters?.scope) {
+    items = items.filter((c) => getProductScope(c) === filters.scope);
+  }
+
+  if (filters?.noMin) {
+    items = items.filter((c) => isNoMinPurchase(c));
+  }
+
+  if (filters?.noBank) {
+    items = items.filter((c) => isNoBankRequired(c));
+  }
+
   if (filters?.search) {
     const q = filters.search.trim().toLowerCase();
     const normDomain = normalizeDomain(q);
@@ -103,6 +124,7 @@ export async function listCoupons(filters?: {
         c.title.toLowerCase().includes(q) ||
         c.description.toLowerCase().includes(q) ||
         c.code.toLowerCase().includes(q) ||
+        (c.applicableProduct && c.applicableProduct.toLowerCase().includes(q)) ||
         (c.paymentRequirement && c.paymentRequirement.toLowerCase().includes(q)) ||
         c.tags.some((t) => t.toLowerCase().includes(q)),
     );
@@ -242,6 +264,12 @@ function buildCouponFromPayload(
     paymentRequirement: payload.paymentRequirement ?? null,
     newUserOnly: Boolean(payload.newUserOnly),
     offerKind: payload.offerKind ?? (payload.paymentRequirement ? 'bank' : 'platform'),
+    productScope:
+      payload.productScope === 'specific_product' ? 'specific_product' : 'all_products',
+    applicableProduct:
+      payload.productScope === 'specific_product'
+        ? payload.applicableProduct?.trim() || undefined
+        : undefined,
     stackable: payload.stackable ?? false,
     stackingNote: payload.stackingNote?.trim() || undefined,
     workedCount: 0,
@@ -339,7 +367,18 @@ export async function ingestCoupons(
 
 export async function updateCoupon(
   id: string,
-  patch: Partial<Pick<Coupon, 'title' | 'minOrder' | 'expiryDate' | 'stackable' | 'paymentRequirement'>>,
+  patch: Partial<
+    Pick<
+      Coupon,
+      | 'title'
+      | 'minOrder'
+      | 'expiryDate'
+      | 'stackable'
+      | 'paymentRequirement'
+      | 'productScope'
+      | 'applicableProduct'
+    >
+  >,
 ): Promise<CouponWithMeta | null> {
   await ensureSeeded();
   const db = getAdminDb();
@@ -362,6 +401,15 @@ export async function updateCoupon(
   }
   if (patch.paymentRequirement !== undefined) {
     updates.paymentRequirement = patch.paymentRequirement || null;
+  }
+  if (patch.productScope === 'all_products' || patch.productScope === 'specific_product') {
+    updates.productScope = patch.productScope;
+    if (patch.productScope === 'all_products') {
+      updates.applicableProduct = '';
+    }
+  }
+  if (typeof patch.applicableProduct === 'string' && patch.applicableProduct.trim()) {
+    updates.applicableProduct = patch.applicableProduct.trim();
   }
   updates.lastVerifiedAt = new Date().toISOString();
 

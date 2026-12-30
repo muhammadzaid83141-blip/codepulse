@@ -2,7 +2,7 @@ import { NextRequest } from 'next/server';
 import { deleteCoupon, updateCoupon } from '@/lib/coupon-store';
 import { jsonWithCors, optionsCorsResponse } from '@/lib/cors';
 import { verifyRequestUser } from '@/lib/firebase-admin';
-import type { PaymentInstrumentId } from '@/types/coupon';
+import type { PaymentInstrumentId, ProductScope } from '@/types/coupon';
 
 const ADMIN_EMAIL = process.env.CODEPULSE_ADMIN_EMAIL || 'muhammadzaid83141@gmail.com';
 
@@ -40,6 +40,8 @@ export async function PATCH(
       expiryDate?: string;
       stackable?: boolean;
       paymentRequirement?: PaymentInstrumentId | null;
+      productScope?: ProductScope;
+      applicableProduct?: string;
     };
     const updated = await updateCoupon(id, body);
     if (!updated) {

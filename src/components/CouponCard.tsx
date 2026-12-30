@@ -10,11 +10,13 @@ import {
   Eye,
   EyeOff,
   Flame,
+  Globe,
   Layers,
   Link2,
   MessageCircle,
   Share2,
   ShieldCheck,
+  Tag,
   ThumbsDown,
   ThumbsUp,
   UserCheck,
@@ -28,7 +30,10 @@ import {
   formatINR,
   formatRelativeTime,
   getExpiryStatus,
+  getProductScope,
   isCouponWalletEligible,
+  isNoBankRequired,
+  isNoMinPurchase,
   maskCode,
 } from '@/lib/coupon-utils';
 import type { CouponWithMeta } from '@/types/coupon';
@@ -66,6 +71,10 @@ export function CouponCard({
 
   const isMegaDiscount = coupon.discountType === 'percent' && coupon.discountValue >= 75;
   const isCashbackOffer = coupon.offerKind === 'cashback';
+  const productScope = getProductScope(coupon);
+  const isSpecificProduct = productScope === 'specific_product';
+  const noMinPurchase = isNoMinPurchase(coupon);
+  const noBankNeeded = isNoBankRequired(coupon);
 
   useEffect(() => {
     const id = window.requestAnimationFrame(() => {
@@ -83,8 +92,12 @@ export function CouponCard({
 
   const deepLink = `https://codepulse-deals.cloud.run/store/${encodeURIComponent(coupon.domain)}?code=${encodeURIComponent(coupon.code)}`;
   const shareText = `🔥 ${coupon.platform}: ${coupon.title}\nCode: ${coupon.code}${
-    coupon.minOrder > 0 ? ` (Min ${formatINR(coupon.minOrder)})` : ''
-  }${coupon.paymentRequirement ? ` • ${coupon.paymentRequirement}` : ''}\n${deepLink}`;
+    isSpecificProduct && coupon.applicableProduct
+      ? ` • Only: ${coupon.applicableProduct}`
+      : ' • All Products'
+  }${noMinPurchase ? ' • No Min Purchase' : ` (Min ${formatINR(coupon.minOrder)})`}${
+    coupon.paymentRequirement ? ` • ${coupon.paymentRequirement}` : ' • No Card/Bank Needed'
+  }\n${deepLink}`;
 
   const handleCopyDeepLink = async () => {
     try {
@@ -328,8 +341,33 @@ export function CouponCard({
               Cashback
             </span>
           )}
-          <span className="text-[11px] font-medium px-2 py-0.5 rounded-md bg-[var(--surface-elevated)] text-[var(--text-secondary)] border border-[var(--surface-border)] tabular-nums">
-            {coupon.minOrder > 0 ? `Min order ${formatINR(coupon.minOrder)}` : 'No min order'}
+          {isSpecificProduct ? (
+            <span
+              title={`Applicable only on: ${coupon.applicableProduct || 'Selected products'}`}
+              className="inline-flex items-center gap-1 text-[11px] font-semibold px-2 py-0.5 rounded-md bg-violet-500/12 text-violet-700 dark:text-violet-300 border border-violet-500/30"
+            >
+              <Tag className="w-3 h-3 shrink-0" />
+              <span className="truncate max-w-[180px]">
+                Only: {coupon.applicableProduct || 'Selected product'}
+              </span>
+            </span>
+          ) : (
+            <span
+              title="Valid on every product across the store"
+              className="inline-flex items-center gap-1 text-[11px] font-medium px-2 py-0.5 rounded-md bg-sky-500/10 text-sky-700 dark:text-sky-300 border border-sky-500/25"
+            >
+              <Globe className="w-3 h-3 shrink-0" />
+              All Products
+            </span>
+          )}
+          <span
+            className={`text-[11px] font-medium px-2 py-0.5 rounded-md border tabular-nums ${
+              noMinPurchase
+                ? 'bg-teal-500/12 text-teal-700 dark:text-teal-300 border-teal-500/30 font-semibold'
+                : 'bg-[var(--surface-elevated)] text-[var(--text-secondary)] border-[var(--surface-border)]'
+            }`}
+          >
+            {noMinPurchase ? 'No Min Purchase' : `Min order ${formatINR(coupon.minOrder)}`}
           </span>
 
           {coupon.paymentRequirement ? (
@@ -345,8 +383,14 @@ export function CouponCard({
               {walletEligible && <span className="sr-only">(in your wallet)</span>}
             </span>
           ) : (
-            <span className="text-[11px] font-medium px-2 py-0.5 rounded-md bg-[var(--surface-elevated)] text-[var(--text-secondary)] border border-[var(--surface-border)]">
-              Any Payment Mode
+            <span
+              className={`text-[11px] font-medium px-2 py-0.5 rounded-md border ${
+                noBankNeeded
+                  ? 'bg-teal-500/10 text-teal-700 dark:text-teal-300 border-teal-500/25'
+                  : 'bg-[var(--surface-elevated)] text-[var(--text-secondary)] border-[var(--surface-border)]'
+              }`}
+            >
+              No Card / Bank Needed
             </span>
           )}
 

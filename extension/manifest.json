@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "CodePulse — Verified Coupon Finder",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "description": "Detects active merchant checkout pages, syncs your saved Cards & UPI Wallet, and auto-fills the highest-success-rate promo code.",
   "icons": {
     "16": "icons/icon16.png",

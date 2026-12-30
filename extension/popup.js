@@ -340,8 +340,12 @@ function renderCoupons(coupons, note = null) {
         const rate = getSuccessRate(c);
         const vote = userVotes[c.id];
         const scoreLabel = rate === null ? "Unverified" : `${rate}% worked`;
-        const minLabel = c.minOrder > 0 ? `Min ₹${c.minOrder}` : "No min order";
-        const payLabel = c.paymentRequirement || "Any payment";
+        const minLabel = Number(c.minOrder) > 0 ? `Min ₹${c.minOrder}` : "No Min Purchase";
+        const payLabel = c.paymentRequirement || "No Card / Bank";
+        const scopeLabel =
+          c.productScope === "specific_product" && c.applicableProduct
+            ? `Only: ${c.applicableProduct}`
+            : "All Products";
 
         return `
         <article class="card" data-id="${escapeHtml(c.id)}">
@@ -353,6 +357,7 @@ function renderCoupons(coupons, note = null) {
             ${c.stackable ? '<span class="stack-badge">Stackable</span>' : ""}
           </div>
           <div class="tags">
+            <span class="tag">${escapeHtml(scopeLabel)}</span>
             <span class="tag">${escapeHtml(minLabel)}</span>
             <span class="tag">${escapeHtml(payLabel)}</span>
           </div>

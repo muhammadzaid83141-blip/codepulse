@@ -4,7 +4,7 @@ import { AlertCircle, CheckCircle2, Loader2, Send } from 'lucide-react';
 import { useState } from 'react';
 import { useApp } from '@/components/AppProvider';
 import { CATEGORIES, PAYMENT_INSTRUMENTS, PLATFORM_DIRECTORY } from '@/data/coupons';
-import type { CouponCategory, OfferKind, PaymentInstrumentId } from '@/types/coupon';
+import type { CouponCategory, OfferKind, PaymentInstrumentId, ProductScope } from '@/types/coupon';
 
 const DEFAULT_EXPIRY = '2027-02-28';
 
@@ -23,8 +23,10 @@ export function SubmitCouponForm({
   const [code, setCode] = useState('');
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
-  const [minOrder, setMinOrder] = useState('299');
+  const [minOrder, setMinOrder] = useState('0');
   const [paymentRequirement, setPaymentRequirement] = useState<string>('');
+  const [productScope, setProductScope] = useState<ProductScope>('all_products');
+  const [applicableProduct, setApplicableProduct] = useState('');
   const [offerKind, setOfferKind] = useState<OfferKind>('platform');
   const [expiryDate, setExpiryDate] = useState(DEFAULT_EXPIRY);
   const [stackable, setStackable] = useState(true);
@@ -54,6 +56,10 @@ export function SubmitCouponForm({
       setError('Please complete platform, promo code, and discount details.');
       return;
     }
+    if (productScope === 'specific_product' && !applicableProduct.trim()) {
+      setError('Please enter which specific product or category this code applies to.');
+      return;
+    }
 
     setSubmitting(true);
     const res = await submitCoupon({
@@ -65,6 +71,9 @@ export function SubmitCouponForm({
       description: description.trim() || undefined,
       minOrder: Math.max(0, Number(minOrder) || 0),
       paymentRequirement: (paymentRequirement || null) as PaymentInstrumentId | null,
+      productScope,
+      applicableProduct:
+        productScope === 'specific_product' ? applicableProduct.trim() : undefined,
       offerKind,
       stackable,
       newUserOnly,
@@ -81,6 +90,7 @@ export function SubmitCouponForm({
     setCode('');
     setTitle('');
     setDescription('');
+    setApplicableProduct('');
     onSuccess?.();
   };
 
@@ -206,24 +216,82 @@ export function SubmitCouponForm({
         </div>
       )}
 
+      <div className="space-y-3 rounded-xl p-3.5 bg-[var(--surface-elevated)] border border-[var(--surface-border)]">
+        <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+          <span className="text-xs font-medium text-[var(--text-secondary)]">
+            Applicable Products *
+          </span>
+          <div className="flex items-center gap-1.5 rounded-lg p-1 bg-[var(--surface-card)] border border-[var(--surface-border)] w-fit">
+            <button
+              type="button"
+              onClick={() => setProductScope('all_products')}
+              className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer ${
+                productScope === 'all_products'
+                  ? 'bg-emerald-500 text-zinc-950 font-semibold'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+              }`}
+            >
+              Every Product (Sitewide)
+            </button>
+            <button
+              type="button"
+              onClick={() => setProductScope('specific_product')}
+              className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors cursor-pointer ${
+                productScope === 'specific_product'
+                  ? 'bg-violet-500 text-white font-semibold'
+                  : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+              }`}
+            >
+              Specific Product
+            </button>
+          </div>
+        </div>
+
+        {productScope === 'specific_product' && (
+          <div>
+            <label htmlFor="submit-product" className={labelClass}>
+              Specific Product / Category *
+            </label>
+            <input
+              id="submit-product"
+              value={applicableProduct}
+              onChange={(e) => setApplicableProduct(e.target.value)}
+              placeholder="e.g. Branded Sneakers, TWS Earbuds, Pizza Mania, Full-Body Lab Test"
+              className={inputClass}
+              required
+            />
+          </div>
+        )}
+      </div>
+
       <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
         <div>
-          <label htmlFor="submit-min" className={labelClass}>
-            Min Order (₹)
-          </label>
+          <div className="flex items-center justify-between mb-1.5">
+            <label htmlFor="submit-min" className="text-xs font-medium text-[var(--text-secondary)]">
+              Min Order (₹)
+            </label>
+            <button
+              type="button"
+              onClick={() => setMinOrder('0')}
+              className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-teal-500/15 text-teal-700 dark:text-teal-300 border border-teal-500/25 cursor-pointer"
+            >
+              No Min (₹0)
+            </button>
+          </div>
           <input
             id="submit-min"
             type="number"
             min="0"
             value={minOrder}
             onChange={(e) => setMinOrder(e.target.value)}
+            placeholder="0 = No min purchase"
             className={`${inputClass} font-mono tabular-nums`}
           />
         </div>
 
         <div>
           <label htmlFor="submit-payment" className={labelClass}>
-            Payment Requirement
+            Card / Bank Requirement
           </label>
           <select
             id="submit-payment"
@@ -237,7 +305,7 @@ export function SubmitCouponForm({
             }}
             className={inputClass}
           >
-            <option value="">Any Payment Mode</option>
+            <option value="">No Card / Bank Needed (Any)</option>
             {PAYMENT_INSTRUMENTS.map((inst) => (
               <option key={inst.id} value={inst.id}>
                 {inst.label}

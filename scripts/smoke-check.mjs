@@ -48,8 +48,16 @@ async function main() {
   const coupons = catalog.coupons || [];
   const megaOffers = coupons.filter((c) => c.discountType === 'percent' && c.discountValue >= 75);
   const cashbackOffers = coupons.filter((c) => c.offerKind === 'cashback');
+  const specificProductOffers = coupons.filter((c) => c.productScope === 'specific_product');
+  const allProductsOffers = coupons.filter((c) => c.productScope !== 'specific_product');
+  const noMinOffers = coupons.filter((c) => (Number(c.minOrder) || 0) <= 0);
+  const noBankOffers = coupons.filter((c) => !c.paymentRequirement);
 
   console.log(`\nCatalog: ${coupons.length} offers across ${new Set(coupons.map((c) => c.domain)).size} platforms`);
+  console.log(`All-Products offers: ${allProductsOffers.length}`);
+  console.log(`Specific-Product offers: ${specificProductOffers.length}`);
+  console.log(`No-Min-Purchase offers: ${noMinOffers.length}`);
+  console.log(`No-Card/Bank-Needed offers: ${noBankOffers.length}`);
   console.log(`75%+ OFF mega offers: ${megaOffers.length}`);
   console.log(`Cashback offers: ${cashbackOffers.length}`);
 
@@ -59,6 +67,18 @@ async function main() {
   }
   if (cashbackOffers.length === 0) {
     console.error('FAIL Expected at least one cashback offer');
+    failures += 1;
+  }
+  if (specificProductOffers.length === 0) {
+    console.error('FAIL Expected at least one specific_product offer');
+    failures += 1;
+  }
+  if (noMinOffers.length < 20) {
+    console.error(`FAIL Expected >= 20 no-min-purchase offers, got ${noMinOffers.length}`);
+    failures += 1;
+  }
+  if (noBankOffers.length < 50) {
+    console.error(`FAIL Expected >= 50 no-card/bank offers, got ${noBankOffers.length}`);
     failures += 1;
   }
 

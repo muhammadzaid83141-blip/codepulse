@@ -40,6 +40,9 @@ jobs:
             const lowSuccess = [];
             const megaCount = coupons.filter((c) => c.discountType === 'percent' && c.discountValue >= 75).length;
             const cashbackCount = coupons.filter((c) => c.offerKind === 'cashback').length;
+            const specificProductCount = coupons.filter((c) => c.productScope === 'specific_product').length;
+            const noMinCount = coupons.filter((c) => (Number(c.minOrder) || 0) <= 0).length;
+            const noBankCount = coupons.filter((c) => !c.paymentRequirement).length;
 
             for (const c of coupons) {
               const endMs = new Date(`${c.expiryDate}T00:00:00Z`).getTime();
@@ -57,6 +60,10 @@ jobs:
               `## CodePulse Deal Freshness Report (${todayUtc})`,
               `- **Total Offers:** ${coupons.length}`,
               `- **Platforms:** ${new Set(coupons.map((c) => c.domain)).size}`,
+              `- **All Products (Sitewide):** ${coupons.length - specificProductCount}`,
+              `- **Specific Product:** ${specificProductCount}`,
+              `- **No Min Purchase:** ${noMinCount}`,
+              `- **No Card / Bank Needed:** ${noBankCount}`,
               `- **75%+ OFF Mega Offers:** ${megaCount}`,
               `- **Cashback Offers:** ${cashbackCount}`,
               `- **Expired:** ${expired.length}`,

@@ -28,6 +28,7 @@ export type OfferKind = 'platform' | 'bank' | 'cashback';
 export type DiscountType = 'flat' | 'percent';
 export type CouponSource = 'verified' | 'community';
 export type VoteType = 'worked' | 'expired';
+export type ProductScope = 'all_products' | 'specific_product';
 
 export interface PaymentInstrument {
   id: PaymentInstrumentId;
@@ -57,6 +58,8 @@ export interface Coupon {
   paymentRequirement: PaymentInstrumentId | null;
   newUserOnly: boolean;
   offerKind: OfferKind;
+  productScope?: ProductScope;
+  applicableProduct?: string;
   stackable: boolean;
   stackingNote?: string;
   workedCount: number;
@@ -108,6 +111,8 @@ export interface NewCouponPayload {
   paymentRequirement: PaymentInstrumentId | null;
   newUserOnly?: boolean;
   offerKind?: OfferKind;
+  productScope?: ProductScope;
+  applicableProduct?: string;
   stackable?: boolean;
   stackingNote?: string;
   expiryDate: string;

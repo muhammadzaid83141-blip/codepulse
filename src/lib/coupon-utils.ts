@@ -3,6 +3,7 @@ import type {
   Coupon,
   CouponWithMeta,
   PaymentInstrumentId,
+  ProductScope,
   StackOfferBreakdown,
   StackingResult,
 } from '../types/coupon';
@@ -155,6 +156,22 @@ export function isCouponWalletEligible(
 ): boolean {
   if (!coupon.paymentRequirement) return true;
   return wallet.includes(coupon.paymentRequirement);
+}
+
+export function getProductScope(
+  coupon: Pick<Coupon, 'productScope' | 'applicableProduct'>,
+): ProductScope {
+  if (coupon.productScope === 'specific_product') return 'specific_product';
+  if (coupon.productScope === 'all_products') return 'all_products';
+  return coupon.applicableProduct?.trim() ? 'specific_product' : 'all_products';
+}
+
+export function isNoMinPurchase(coupon: Pick<Coupon, 'minOrder'>): boolean {
+  return (Number(coupon.minOrder) || 0) <= 0;
+}
+
+export function isNoBankRequired(coupon: Pick<Coupon, 'paymentRequirement'>): boolean {
+  return !coupon.paymentRequirement;
 }
 
 export function calculateCouponDiscount(coupon: Coupon, cartValue: number): number {

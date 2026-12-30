@@ -120,6 +120,12 @@ export async function POST(request: NextRequest) {
           paymentRequirement: item.paymentRequirement ?? null,
           newUserOnly: Boolean(item.newUserOnly),
           offerKind: item.offerKind,
+          productScope:
+            item.productScope === 'specific_product' ? 'specific_product' : 'all_products',
+          applicableProduct:
+            item.productScope === 'specific_product'
+              ? item.applicableProduct?.trim()
+              : undefined,
           stackable: Boolean(item.stackable),
           stackingNote: item.stackingNote,
           expiryDate: item.expiryDate || new Date(Date.now() + 30 * 86400_000).toISOString().slice(0, 10),

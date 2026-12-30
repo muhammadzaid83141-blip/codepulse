@@ -17,14 +17,25 @@ import { CouponCard } from '@/components/CouponCard';
 import { CATEGORIES, PLATFORM_DIRECTORY } from '@/data/coupons';
 import {
   calculateCouponDiscount,
+  getProductScope,
   isCouponWalletEligible,
+  isNoBankRequired,
+  isNoMinPurchase,
   isProbablyUrl,
   normalizeDomain,
 } from '@/lib/coupon-utils';
 import type { Category } from '@/types/coupon';
 
 type SortOption = 'score' | 'savings' | 'recent';
-type DealFilter = 'all' | 'mega' | 'cashback' | 'stackable';
+type DealFilter =
+  | 'all'
+  | 'all_products'
+  | 'specific_product'
+  | 'no_min'
+  | 'no_bank'
+  | 'mega'
+  | 'cashback'
+  | 'stackable';
 
 export default function HomePage() {
   const { coupons, wallet, matchWalletOnly, toggleMatchWallet, openSubmitModal } = useApp();
@@ -88,6 +99,10 @@ export default function HomePage() {
   const dealFilterCounts = useMemo(
     () => ({
       all: coupons.length,
+      all_products: coupons.filter((c) => getProductScope(c) === 'all_products').length,
+      specific_product: coupons.filter((c) => getProductScope(c) === 'specific_product').length,
+      no_min: coupons.filter((c) => isNoMinPurchase(c)).length,
+      no_bank: coupons.filter((c) => isNoBankRequired(c)).length,
       mega: coupons.filter((c) => c.discountType === 'percent' && c.discountValue >= 75).length,
       cashback: coupons.filter((c) => c.offerKind === 'cashback').length,
       stackable: coupons.filter((c) => c.stackable).length,
@@ -102,6 +117,12 @@ export default function HomePage() {
     const matched = coupons.filter((c) => {
       if (category !== 'All' && c.category !== category) return false;
       if (matchWalletOnly && !isCouponWalletEligible(c, wallet)) return false;
+      if (dealFilter === 'all_products' && getProductScope(c) !== 'all_products') return false;
+      if (dealFilter === 'specific_product' && getProductScope(c) !== 'specific_product') {
+        return false;
+      }
+      if (dealFilter === 'no_min' && !isNoMinPurchase(c)) return false;
+      if (dealFilter === 'no_bank' && !isNoBankRequired(c)) return false;
       if (dealFilter === 'mega' && !(c.discountType === 'percent' && c.discountValue >= 75)) {
         return false;
       }
@@ -109,6 +130,8 @@ export default function HomePage() {
       if (dealFilter === 'stackable' && !c.stackable) return false;
 
       if (!q) return true;
+      const scopeLabel =
+        getProductScope(c) === 'specific_product' ? 'specific product' : 'all products sitewide';
       return (
         c.platform.toLowerCase().includes(q) ||
         c.domain.toLowerCase().includes(q) ||
@@ -117,6 +140,10 @@ export default function HomePage() {
         c.title.toLowerCase().includes(q) ||
         c.description.toLowerCase().includes(q) ||
         c.code.toLowerCase().includes(q) ||
+        (c.applicableProduct && c.applicableProduct.toLowerCase().includes(q)) ||
+        scopeLabel.includes(q) ||
+        (isNoMinPurchase(c) && 'no min purchase zero minimum'.includes(q)) ||
+        (isNoBankRequired(c) && 'no card bank needed any payment'.includes(q)) ||
         (c.paymentRequirement && c.paymentRequirement.toLowerCase().includes(q)) ||
         c.tags.some((t) => t.toLowerCase().includes(q))
       );
@@ -328,9 +355,13 @@ export default function HomePage() {
 
       {/* Deal Highlight Filter Strip */}
       <section className="flex items-center justify-between gap-3 flex-wrap">
-        <div className="flex items-center gap-1.5 flex-wrap">
+        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
           {[
             { id: 'all', label: 'All Deals', count: dealFilterCounts.all },
+            { id: 'all_products', label: 'All Products', count: dealFilterCounts.all_products },
+            { id: 'specific_product', label: 'Specific Product', count: dealFilterCounts.specific_product },
+            { id: 'no_min', label: 'No Min Purchase', count: dealFilterCounts.no_min },
+            { id: 'no_bank', label: 'No Card / Bank', count: dealFilterCounts.no_bank },
             { id: 'mega', label: '75%+ OFF', count: dealFilterCounts.mega },
             { id: 'cashback', label: 'Cashback Only', count: dealFilterCounts.cashback },
             { id: 'stackable', label: 'Stackable Only', count: dealFilterCounts.stackable },
@@ -341,12 +372,16 @@ export default function HomePage() {
                 key={item.id}
                 type="button"
                 onClick={() => setDealFilter(item.id as DealFilter)}
-                className={`px-3 py-1 rounded-lg text-xs font-medium border transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
+                className={`px-3 py-1 rounded-lg text-xs font-medium shrink-0 border transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
                   active && item.id === 'mega'
                     ? 'bg-amber-500/20 border-amber-500/45 text-amber-700 dark:text-amber-300 font-semibold'
-                    : active
-                      ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300 font-semibold'
-                      : 'bg-[var(--surface-card)] border-[var(--surface-border)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                    : active && item.id === 'specific_product'
+                      ? 'bg-violet-500/20 border-violet-500/45 text-violet-700 dark:text-violet-300 font-semibold'
+                      : active && (item.id === 'no_min' || item.id === 'no_bank' || item.id === 'all_products')
+                        ? 'bg-teal-500/20 border-teal-500/45 text-teal-700 dark:text-teal-300 font-semibold'
+                        : active
+                          ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300 font-semibold'
+                          : 'bg-[var(--surface-card)] border-[var(--surface-border)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
                 }`}
               >
                 <span>{item.label}</span>
@@ -358,7 +393,7 @@ export default function HomePage() {
 
         <Link
           href="/stores"
-          className="text-xs font-medium text-emerald-600 dark:text-emerald-400 hover:underline inline-flex items-center gap-1"
+          className="text-xs font-medium text-emerald-600 dark:text-emerald-400 hover:underline inline-flex items-center gap-1 shrink-0"
         >
           Browse all {PLATFORM_DIRECTORY.length} stores
           <ArrowRight className="w-3.5 h-3.5" />

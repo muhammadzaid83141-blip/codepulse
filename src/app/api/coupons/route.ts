@@ -2,7 +2,7 @@ import { NextRequest } from 'next/server';
 import { createCoupon, listCoupons } from '@/lib/coupon-store';
 import { jsonWithCors, optionsCorsResponse } from '@/lib/cors';
 import { verifyRequestUser } from '@/lib/firebase-admin';
-import type { CouponCategory, NewCouponPayload, PaymentInstrumentId } from '@/types/coupon';
+import type { CouponCategory, NewCouponPayload, PaymentInstrumentId, ProductScope } from '@/types/coupon';
 
 const VALID_CATEGORIES = new Set<CouponCategory>([
   'Shopping',
@@ -15,6 +15,8 @@ const VALID_CATEGORIES = new Set<CouponCategory>([
   'Gaming',
 ]);
 
+const VALID_SCOPES = new Set<ProductScope>(['all_products', 'specific_product']);
+
 export function OPTIONS() {
   return optionsCorsResponse();
 }
@@ -25,13 +27,34 @@ export async function GET(request: NextRequest) {
     const domain = searchParams.get('domain') ?? undefined;
     const category = searchParams.get('category') ?? undefined;
     const search = searchParams.get('search') ?? undefined;
+    const rawScope = searchParams.get('scope');
+    const scope =
+      rawScope && VALID_SCOPES.has(rawScope as ProductScope)
+        ? (rawScope as ProductScope)
+        : undefined;
+    const noMin = searchParams.get('noMin') === 'true' || searchParams.get('noMin') === '1';
+    const noBank = searchParams.get('noBank') === 'true' || searchParams.get('noBank') === '1';
 
-    const coupons = await listCoupons({ domain, category, search });
+    const coupons = await listCoupons({
+      domain,
+      category,
+      search,
+      scope,
+      noMin: noMin || undefined,
+      noBank: noBank || undefined,
+    });
 
     return jsonWithCors({
       ok: true,
       count: coupons.length,
-      filters: { domain: domain ?? null, category: category ?? null, search: search ?? null },
+      filters: {
+        domain: domain ?? null,
+        category: category ?? null,
+        search: search ?? null,
+        scope: scope ?? null,
+        noMin: noMin || false,
+        noBank: noBank || false,
+      },
       coupons,
       fetchedAt: new Date().toISOString(),
     });
@@ -69,6 +92,17 @@ export async function POST(request: NextRequest) {
       return jsonWithCors({ ok: false, error: 'Expiry date is required.' }, 400);
     }
 
+    const productScope: ProductScope =
+      body.productScope === 'specific_product' ? 'specific_product' : 'all_products';
+    const applicableProduct =
+      productScope === 'specific_product' ? body.applicableProduct?.trim() : undefined;
+    if (productScope === 'specific_product' && !applicableProduct) {
+      return jsonWithCors(
+        { ok: false, error: 'Please specify which product or category this code applies to.' },
+        400,
+      );
+    }
+
     const coupon = await createCoupon(
       {
         platform: body.platform,
@@ -84,6 +118,8 @@ export async function POST(request: NextRequest) {
         paymentRequirement: (body.paymentRequirement || null) as PaymentInstrumentId | null,
         newUserOnly: Boolean(body.newUserOnly),
         offerKind: body.offerKind,
+        productScope,
+        applicableProduct,
         stackable: Boolean(body.stackable),
         stackingNote: body.stackingNote,
         expiryDate: body.expiryDate,

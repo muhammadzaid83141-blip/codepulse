@@ -6,7 +6,10 @@ import {
   calculateCouponDiscount,
   computeBestStack,
   getExpiryStatus,
+  getProductScope,
   getSuccessRate,
+  isNoBankRequired,
+  isNoMinPurchase,
   isProbablyUrl,
   maskCode,
   normalizeDomain,
@@ -49,6 +52,37 @@ describe('coupon-utils core helpers', () => {
     assert.equal(getExpiryStatus('2027-02-28', now).status, 'active');
   });
 
+  it('classifies product scope, no-min-purchase, and no-bank-required flags', () => {
+    assert.equal(getProductScope({}), 'all_products');
+    assert.equal(getProductScope({ productScope: 'all_products' }), 'all_products');
+    assert.equal(
+      getProductScope({ productScope: 'specific_product', applicableProduct: 'TWS Earbuds' }),
+      'specific_product',
+    );
+    assert.equal(getProductScope({ applicableProduct: 'Branded Sneakers' }), 'specific_product');
+
+    assert.equal(isNoMinPurchase({ minOrder: 0 }), true);
+    assert.equal(isNoMinPurchase({ minOrder: 499 }), false);
+    assert.equal(isNoBankRequired({ paymentRequirement: null }), true);
+    assert.equal(isNoBankRequired({ paymentRequirement: 'HDFC Credit' }), false);
+
+    const noMinCount = SEED_COUPONS.filter((c) => isNoMinPurchase(c)).length;
+    const noMinNoBankCount = SEED_COUPONS.filter(
+      (c) => isNoMinPurchase(c) && isNoBankRequired(c),
+    ).length;
+    const specificCount = SEED_COUPONS.filter(
+      (c) => getProductScope(c) === 'specific_product' && Boolean(c.applicableProduct?.trim()),
+    ).length;
+    const allProdCount = SEED_COUPONS.filter(
+      (c) => getProductScope(c) === 'all_products',
+    ).length;
+
+    assert.ok(noMinCount >= 25, `Expected >= 25 no-min coupons, got ${noMinCount}`);
+    assert.ok(noMinNoBankCount >= 25, `Expected >= 25 no-min+no-bank coupons, got ${noMinNoBankCount}`);
+    assert.ok(specificCount >= 15, `Expected >= 15 specific-product coupons, got ${specificCount}`);
+    assert.ok(allProdCount >= 15, `Expected >= 15 all-products coupons, got ${allProdCount}`);
+  });
+
   it('calculates flat, percent, capped, and ineligible discounts', () => {
     const myntraPlatform = SEED_COUPONS.find((c) => c.id === 'my-style-400')!;
     const myntraBank = SEED_COUPONS.find((c) => c.id === 'my-hdfc-10')!;
@@ -64,7 +98,7 @@ describe('coupon-utils core helpers', () => {
 describe('computeBestStack Stacking Engine', () => {
   it('stacks Myntra platform code + HDFC Credit offer accurately on ₹3,499', () => {
     const myntra = SEED_COUPONS.filter(
-      (c) => c.domain === 'myntra.com' && c.id !== 'my-mega-80',
+      (c) => c.domain === 'myntra.com' && c.id !== 'my-mega-80' && c.id !== 'my-prod-sneakers',
     ).map(attachMeta);
     const result = computeBestStack(
       myntra,
@@ -103,13 +137,22 @@ describe('computeBestStack Stacking Engine', () => {
 
   it('filters out bank offers not present in the user wallet', () => {
     const myntra = SEED_COUPONS.filter(
-      (c) => c.domain === 'myntra.com' && c.id !== 'my-mega-80',
+      (c) => c.domain === 'myntra.com' && c.id !== 'my-mega-80' && c.id !== 'my-prod-sneakers',
     ).map(attachMeta);
     const result = computeBestStack(myntra, 3499, ['PhonePe'], true, 'myntra.com', 'Myntra');
 
     assert.equal(result.appliedOffers.length, 1);
     assert.equal(result.appliedOffers[0].coupon.code, 'MYNTRA400');
     assert.equal(result.finalPayable, 3099);
+  });
+
+  it('applies no-min-purchase offers even on small ₹120 Swiggy carts', () => {
+    const swiggy = SEED_COUPONS.filter((c) => c.domain === 'swiggy.com').map(attachMeta);
+    const result = computeBestStack(swiggy, 120, [], true, 'swiggy.com', 'Swiggy');
+
+    assert.ok(result.appliedOffers.length >= 1);
+    assert.ok(result.totalSavings >= 60);
+    assert.ok(result.finalPayable <= 60);
   });
 
   it('handles zero cart value cleanly', () => {

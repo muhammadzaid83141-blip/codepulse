@@ -14,7 +14,16 @@ import { Suspense, useMemo, useState } from 'react';
 import { useApp } from '@/components/AppProvider';
 import { CouponCard } from '@/components/CouponCard';
 import { PLATFORM_DIRECTORY } from '@/data/coupons';
-import { computeBestStack, formatINR, normalizeDomain } from '@/lib/coupon-utils';
+import {
+  computeBestStack,
+  formatINR,
+  getProductScope,
+  isNoBankRequired,
+  isNoMinPurchase,
+  normalizeDomain,
+} from '@/lib/coupon-utils';
+
+type StoreFilter = 'all' | 'all_products' | 'specific_product' | 'no_min' | 'no_bank';
 
 function StoreDetailContent() {
   const params = useParams<{ domain: string }>();
@@ -24,6 +33,7 @@ function StoreDetailContent() {
   const { coupons, wallet } = useApp();
   const [cartValue, setCartValue] = useState('2500');
   const [onlyMyWallet, setOnlyMyWallet] = useState(true);
+  const [storeFilter, setStoreFilter] = useState<StoreFilter>('all');
 
   const platformMeta = useMemo(
     () => PLATFORM_DIRECTORY.find((p) => p.domain === domain) ?? null,
@@ -43,6 +53,22 @@ function StoreDetailContent() {
       }),
     [coupons, domain, platformMeta],
   );
+
+  const visibleCoupons = useMemo(() => {
+    if (storeFilter === 'all_products') {
+      return storeCoupons.filter((c) => getProductScope(c) === 'all_products');
+    }
+    if (storeFilter === 'specific_product') {
+      return storeCoupons.filter((c) => getProductScope(c) === 'specific_product');
+    }
+    if (storeFilter === 'no_min') {
+      return storeCoupons.filter((c) => isNoMinPurchase(c));
+    }
+    if (storeFilter === 'no_bank') {
+      return storeCoupons.filter((c) => isNoBankRequired(c));
+    }
+    return storeCoupons;
+  }, [storeCoupons, storeFilter]);
 
   const numericCart = useMemo(() => {
     const val = Number(cartValue.replace(/[^0-9.]/g, ''));
@@ -173,13 +199,74 @@ function StoreDetailContent() {
         </div>
       </section>
 
+      {/* Store Offer Filters */}
+      {storeCoupons.length > 0 && (
+        <section className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+          {[
+            { id: 'all', label: 'All Offers', count: storeCoupons.length },
+            {
+              id: 'all_products',
+              label: 'All Products',
+              count: storeCoupons.filter((c) => getProductScope(c) === 'all_products').length,
+            },
+            {
+              id: 'specific_product',
+              label: 'Specific Product',
+              count: storeCoupons.filter((c) => getProductScope(c) === 'specific_product').length,
+            },
+            {
+              id: 'no_min',
+              label: 'No Min Purchase',
+              count: storeCoupons.filter((c) => isNoMinPurchase(c)).length,
+            },
+            {
+              id: 'no_bank',
+              label: 'No Card / Bank',
+              count: storeCoupons.filter((c) => isNoBankRequired(c)).length,
+            },
+          ].map((item) => {
+            const active = storeFilter === item.id;
+            return (
+              <button
+                key={item.id}
+                type="button"
+                onClick={() => setStoreFilter(item.id as StoreFilter)}
+                className={`px-3 py-1 rounded-lg text-xs font-medium shrink-0 border transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
+                  active
+                    ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300 font-semibold'
+                    : 'bg-[var(--surface-card)] border-[var(--surface-border)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                }`}
+              >
+                <span>{item.label}</span>
+                <span className="font-mono text-[10px] opacity-75 tabular-nums">{item.count}</span>
+              </button>
+            );
+          })}
+        </section>
+      )}
+
       {/* Offers Grid */}
       {storeCoupons.length > 0 ? (
-        <section className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
-          {storeCoupons.map((coupon) => (
-            <CouponCard key={coupon.id} coupon={coupon} cartValue={numericCart} />
-          ))}
-        </section>
+        visibleCoupons.length > 0 ? (
+          <section className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+            {visibleCoupons.map((coupon) => (
+              <CouponCard key={coupon.id} coupon={coupon} cartValue={numericCart} />
+            ))}
+          </section>
+        ) : (
+          <section className="card-surface rounded-2xl p-8 text-center space-y-3">
+            <p className="text-sm text-[var(--text-secondary)]">
+              No offers match this filter for {storeName}.
+            </p>
+            <button
+              type="button"
+              onClick={() => setStoreFilter('all')}
+              className="px-4 py-1.5 rounded-xl text-xs font-medium bg-[var(--surface-elevated)] border border-[var(--surface-border)] text-[var(--text-primary)] cursor-pointer"
+            >
+              Show All {storeCoupons.length} Offers
+            </button>
+          </section>
+        )
       ) : (
         <section className="card-surface rounded-2xl p-10 text-center space-y-3">
           <h2 className="text-base font-semibold text-[var(--text-primary)]">
