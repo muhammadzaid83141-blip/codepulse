@@ -48,16 +48,26 @@
     },
     "UserPreferences": {
       "title": "UserPreferences",
-      "description": "Private user-owned wallet instruments, bookmarked coupon IDs, and filter toggle.",
+      "description": "Private user-owned wallet instruments and global filter preference.",
       "type": "object",
       "properties": {
         "ownerId": { "type": "string", "description": "Owner Firebase Auth UID", "maxLength": 128 },
-        "wallet": { "type": "array", "description": "Saved payment instrument IDs (max 15)" },
-        "savedIds": { "type": "array", "description": "Bookmarked coupon IDs (max 200)" },
+        "wallet": { "type": "array", "description": "Saved payment instrument IDs (unique enum, max 11)" },
         "matchWalletOnly": { "type": "boolean", "description": "Global wallet filter preference" },
-        "updatedAt": { "type": "string", "description": "ISO timestamp", "maxLength": 40 }
+        "updatedAt": { "type": "string", "description": "Firestore serverTimestamp()" }
       },
-      "required": ["ownerId", "wallet", "savedIds", "matchWalletOnly", "updatedAt"]
+      "required": ["ownerId", "wallet", "matchWalletOnly", "updatedAt"]
+    },
+    "SavedCoupon": {
+      "title": "SavedCoupon",
+      "description": "Per-item bookmarked promo code owned by a user.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "description": "Owner Firebase Auth UID", "maxLength": 128 },
+        "couponId": { "type": "string", "description": "Bookmarked coupon ID matching document ID", "maxLength": 100 },
+        "savedAt": { "type": "string", "description": "Firestore serverTimestamp()" }
+      },
+      "required": ["ownerId", "couponId", "savedAt"]
     }
   },
   "firestore": {
@@ -71,7 +81,11 @@
     },
     "/userPreferences/{uid}": {
       "schema": "UserPreferences",
-      "description": "Per-user private saved Cards/UPI wallet and bookmarked codes"
+      "description": "Per-user private saved Cards/UPI wallet and filter toggle"
+    },
+    "/userPreferences/{uid}/saved/{couponId}": {
+      "schema": "SavedCoupon",
+      "description": "Per-item bookmarked promo codes with strict element-level validation"
     }
   }
 }

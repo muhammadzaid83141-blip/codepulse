@@ -55,6 +55,31 @@ export function formatExpiry(dateStr: string): string {
   });
 }
 
+export function getExpiryStatus(
+  dateStr: string,
+  nowMs: number,
+): { status: 'expired' | 'expiring-soon' | 'active'; label: string; daysLeft: number } {
+  const end = new Date(`${dateStr}T23:59:59Z`).getTime();
+  if (Number.isNaN(end)) {
+    return { status: 'active', label: `Exp ${dateStr}`, daysLeft: 999 };
+  }
+  const diffDays = Math.ceil((end - nowMs) / (1000 * 60 * 60 * 24));
+  if (diffDays < 0) {
+    return { status: 'expired', label: 'Expired', daysLeft: diffDays };
+  }
+  if (diffDays === 0) {
+    return { status: 'expiring-soon', label: 'Expires today', daysLeft: 0 };
+  }
+  if (diffDays <= 14) {
+    return {
+      status: 'expiring-soon',
+      label: `Expiring in ${diffDays}d`,
+      daysLeft: diffDays,
+    };
+  }
+  return { status: 'active', label: `Exp ${formatExpiry(dateStr)}`, daysLeft: diffDays };
+}
+
 export function maskCode(code: string): string {
   if (code.length <= 4) return '•'.repeat(code.length);
   const head = code.slice(0, 2);

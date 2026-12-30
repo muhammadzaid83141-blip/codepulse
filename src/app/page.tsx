@@ -67,6 +67,22 @@ export default function HomePage() {
     return Math.round(sum / rated.length);
   }, [coupons]);
 
+  const categoryCounts = useMemo(() => {
+    const counts: Record<string, number> = { All: coupons.length };
+    for (const c of coupons) {
+      counts[c.category] = (counts[c.category] ?? 0) + 1;
+    }
+    return counts;
+  }, [coupons]);
+
+  const brandCounts = useMemo(() => {
+    const counts: Record<string, number> = {};
+    for (const c of coupons) {
+      counts[c.platform.toLowerCase()] = (counts[c.platform.toLowerCase()] ?? 0) + 1;
+    }
+    return counts;
+  }, [coupons]);
+
   const filteredCoupons = useMemo(() => {
     const q = search.trim().toLowerCase();
     const norm = q ? normalizeDomain(q) : '';
@@ -204,20 +220,26 @@ export default function HomePage() {
             Quick:
           </span>
           {['Swiggy', 'Zomato', 'Amazon India', 'Flipkart', 'Myntra', 'Zepto', 'MakeMyTrip', 'Steam', 'Notion'].map(
-            (brand) => (
-              <button
-                key={brand}
-                type="button"
-                onClick={() => setSearch(search === brand ? '' : brand)}
-                className={`px-2.5 py-1 rounded-lg text-[11px] font-medium shrink-0 border transition-colors cursor-pointer ${
-                  search.toLowerCase() === brand.toLowerCase()
-                    ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
-                    : 'bg-[var(--surface-card)] border-[var(--surface-border)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                }`}
-              >
-                {brand}
-              </button>
-            ),
+            (brand) => {
+              const cnt = brandCounts[brand.toLowerCase()] ?? 0;
+              return (
+                <button
+                  key={brand}
+                  type="button"
+                  onClick={() => setSearch(search === brand ? '' : brand)}
+                  className={`px-2.5 py-1 rounded-lg text-[11px] font-medium shrink-0 border transition-colors cursor-pointer inline-flex items-center gap-1.5 ${
+                    search.toLowerCase() === brand.toLowerCase()
+                      ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
+                      : 'bg-[var(--surface-card)] border-[var(--surface-border)] text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
+                  }`}
+                >
+                  <span>{brand}</span>
+                  {cnt > 0 && (
+                    <span className="font-mono text-[10px] opacity-70 tabular-nums">{cnt}</span>
+                  )}
+                </button>
+              );
+            },
           )}
         </div>
       </section>
@@ -231,6 +253,7 @@ export default function HomePage() {
         >
           {CATEGORIES.map((cat) => {
             const active = category === cat;
+            const cnt = categoryCounts[cat] ?? 0;
             return (
               <button
                 key={cat}
@@ -238,13 +261,14 @@ export default function HomePage() {
                 aria-selected={active}
                 type="button"
                 onClick={() => setCategory(cat)}
-                className={`px-3.5 py-1.5 rounded-full text-xs font-medium shrink-0 border transition-all cursor-pointer ${
+                className={`px-3.5 py-1.5 rounded-full text-xs font-medium shrink-0 border transition-all cursor-pointer inline-flex items-center gap-1.5 ${
                   active
                     ? 'bg-emerald-500 border-emerald-500 text-zinc-950 font-semibold'
                     : 'bg-[var(--surface-card)] border-[var(--surface-border)] text-[var(--text-secondary)] hover:border-[var(--surface-border-strong)] hover:text-[var(--text-primary)]'
                 }`}
               >
-                {cat}
+                <span>{cat}</span>
+                <span className="font-mono text-[10px] opacity-75 tabular-nums">{cnt}</span>
               </button>
             );
           })}

@@ -2,29 +2,31 @@ rules_version = '2';
 
 // Assumed Data Model:
 // 1. Collection coupons (ID: couponId string) -> server-managed catalog of promo codes & bank offers.
-//    Fields: id, platform, domain, brandInitials, brandColor, category, title, description, code,
-//    discountType, discountValue, maxDiscount, minOrder, currency, paymentRequirement, newUserOnly,
-//    offerKind, stackable, stackingNote, workedCount, expiredCount, lastVerifiedAt, expiryDate,
-//    source, tags, optional ownerId. Managed strictly by backend Admin SDK API routes.
+//    Managed strictly by backend Admin SDK API routes.
 // 2. Collection couponVotes (ID: "{couponId}_{uid}") -> server-only vote ledger preventing
-//    duplicate or forged vote counts. Fields: couponId (string), uid (string), vote (string), updatedAt (string).
-// 3. Collection userPreferences (ID: uid string) -> private per-user saved payment instruments & bookmarks.
+//    duplicate or forged vote counts.
+// 3. Collection userPreferences (ID: uid string) -> private per-user saved payment instruments.
 //    Fields:
-//      - ownerId (string, required, immutable, size 1..128)
-//      - wallet (list of valid payment instrument strings, unique, max 15, required)
-//      - savedIds (list of coupon ID strings, unique, max 200, required; first/last elements checked as string <= 100)
+//      - ownerId (string, required, immutable, == request.auth.uid, size 1..128)
+//      - wallet (list of valid payment instrument strings, unique, max 11, required)
 //      - matchWalletOnly (bool, required)
-//      - updatedAt (string, ISO-8601 UTC timestamp, size 1..40, required)
+//      - updatedAt (timestamp, required, == request.time)
+// 4. Subcollection userPreferences/{uid}/saved (ID: couponId string) -> per-item bookmarked coupon docs.
+//    Fields:
+//      - ownerId (string, required, immutable, == request.auth.uid, size 1..128)
+//      - couponId (string, required, immutable, == doc ID, size 1..100)
+//      - savedAt (timestamp, required, == request.time)
 //
 // Access Matrix:
 // - coupons/{couponId}: get/list/create/update/delete -> backend Admin SDK only (client denied).
 // - couponVotes/{voteId}: get/list/create/update/delete -> backend Admin SDK only (client denied).
 // - userPreferences/{uid}:
-//     get: owner only (request.auth.uid == uid)
+//     get/delete: owner only (request.auth.uid == uid)
 //     list: denied (prevents user enumeration)
-//     create: owner only, ownerId == request.auth.uid, valid schema & size bounds
-//     update: owner only, ownerId immutable, valid schema & size bounds
-//     delete: owner only
+//     create/update: owner only, ownerId == request.auth.uid (immutable), strict schema & server timestamp
+// - userPreferences/{uid}/saved/{couponId}:
+//     get/list/delete: owner only (request.auth.uid == uid)
+//     create/update: owner only, ownerId == request.auth.uid, couponId == doc ID, strict schema & server timestamp
 
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -48,16 +50,9 @@ service cloud.firestore {
       return !request.resource.data.diff(resource.data).affectedKeys().hasAny(fields);
     }
 
-    function isValidIsoTimestamp(val) {
-      return val is string
-        && val.size() > 0
-        && val.size() <= 40
-        && val.matches('^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}([.]\\d+)?Z$');
-    }
-
     function isValidWalletList(wallet) {
       return wallet is list
-        && wallet.size() <= 15
+        && wallet.size() <= 11
         && wallet.size() == wallet.toSet().size()
         && wallet.hasOnly([
           'HDFC Credit',
@@ -74,28 +69,29 @@ service cloud.firestore {
         ]);
     }
 
-    function isValidSavedIdItem(val) {
-      return val is string && val.size() > 0 && val.size() <= 100;
-    }
-
-    function isValidSavedIdsList(savedIds) {
-      return savedIds is list
-        && savedIds.size() <= 200
-        && savedIds.size() == savedIds.toSet().size()
-        && (savedIds.size() == 0
-          || (isValidSavedIdItem(savedIds[0]) && isValidSavedIdItem(savedIds[savedIds.size() - 1])));
-    }
-
     function isValidUserPreferences(data) {
-      return hasRequiredFields(data, ['ownerId', 'wallet', 'savedIds', 'matchWalletOnly', 'updatedAt'])
-        && hasOnlyAllowedFields(data, ['ownerId', 'wallet', 'savedIds', 'matchWalletOnly', 'updatedAt'])
+      return hasRequiredFields(data, ['ownerId', 'wallet', 'matchWalletOnly', 'updatedAt'])
+        && hasOnlyAllowedFields(data, ['ownerId', 'wallet', 'matchWalletOnly', 'updatedAt'])
         && data.ownerId is string
         && data.ownerId.size() > 0
         && data.ownerId.size() <= 128
         && isValidWalletList(data.wallet)
-        && isValidSavedIdsList(data.savedIds)
         && data.matchWalletOnly is bool
-        && isValidIsoTimestamp(data.updatedAt);
+        && data.updatedAt is timestamp
+        && data.updatedAt == request.time;
+    }
+
+    function isValidSavedCoupon(data, userId, couponId) {
+      return hasRequiredFields(data, ['ownerId', 'couponId', 'savedAt'])
+        && hasOnlyAllowedFields(data, ['ownerId', 'couponId', 'savedAt'])
+        && data.ownerId is string
+        && data.ownerId == userId
+        && data.couponId is string
+        && data.couponId == couponId
+        && data.couponId.size() > 0
+        && data.couponId.size() <= 100
+        && data.savedAt is timestamp
+        && data.savedAt == request.time;
     }
 
     // Server-managed coupon catalog and transactional vote ledger
@@ -107,7 +103,7 @@ service cloud.firestore {
       allow read, write: if false;
     }
 
-    // Private per-user wallet instruments and bookmarked promo codes
+    // Private per-user wallet instruments
     match /userPreferences/{userId} {
       allow get, delete: if isOwner(userId);
       allow list: if false;
@@ -116,7 +112,18 @@ service cloud.firestore {
         && isValidUserPreferences(request.resource.data);
       allow update: if isOwner(userId)
         && areImmutableFieldsUnchanged(['ownerId'])
+        && request.resource.data.ownerId == request.auth.uid
         && isValidUserPreferences(request.resource.data);
+
+      // Per-item bookmarked coupons subcollection for strict element-level validation
+      match /saved/{couponId} {
+        allow get, list, delete: if isOwner(userId);
+        allow create: if isOwner(userId)
+          && isValidSavedCoupon(request.resource.data, userId, couponId);
+        allow update: if isOwner(userId)
+          && areImmutableFieldsUnchanged(['ownerId', 'couponId'])
+          && isValidSavedCoupon(request.resource.data, userId, couponId);
+      }
     }
 
     // Default deny everything else

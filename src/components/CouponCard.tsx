@@ -23,6 +23,7 @@ import {
   formatExpiry,
   formatINR,
   formatRelativeTime,
+  getExpiryStatus,
   isCouponWalletEligible,
   maskCode,
 } from '@/lib/coupon-utils';
@@ -53,10 +54,19 @@ export function CouponCard({
   const [bursting, setBursting] = useState(false);
   const [voting, setVoting] = useState(false);
   const [verifiedLabel, setVerifiedLabel] = useState('Today');
+  const [expiryBadge, setExpiryBadge] = useState<{
+    status: 'expired' | 'expiring-soon' | 'active';
+    label: string;
+  }>({ status: 'active', label: `Exp ${formatExpiry(coupon.expiryDate)}` });
 
   useEffect(() => {
-    setVerifiedLabel(formatRelativeTime(coupon.lastVerifiedAt));
-  }, [coupon.lastVerifiedAt]);
+    const id = window.requestAnimationFrame(() => {
+      setVerifiedLabel(formatRelativeTime(coupon.lastVerifiedAt));
+      const status = getExpiryStatus(coupon.expiryDate, Date.now());
+      setExpiryBadge({ status: status.status, label: status.label });
+    });
+    return () => window.cancelAnimationFrame(id);
+  }, [coupon.lastVerifiedAt, coupon.expiryDate]);
 
   const userVote = userVotes[coupon.id];
   const walletEligible = isCouponWalletEligible(coupon, wallet);
@@ -234,8 +244,16 @@ export function CouponCard({
             </span>
           )}
 
-          <span className="text-[11px] text-[var(--text-muted)] px-1.5 py-0.5">
-            Exp {formatExpiry(coupon.expiryDate)}
+          <span
+            className={`text-[11px] px-2 py-0.5 rounded-md font-medium tabular-nums ${
+              expiryBadge.status === 'expired'
+                ? 'bg-rose-500/12 text-rose-600 dark:text-rose-400 border border-rose-500/25'
+                : expiryBadge.status === 'expiring-soon'
+                  ? 'bg-amber-500/12 text-amber-700 dark:text-amber-300 border border-amber-500/25'
+                  : 'text-[var(--text-muted)] px-1.5'
+            }`}
+          >
+            {expiryBadge.label}
           </span>
         </div>
 

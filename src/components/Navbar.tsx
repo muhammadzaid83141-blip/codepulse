@@ -12,6 +12,7 @@ import {
   Moon,
   Plus,
   Search,
+  Shield,
   Sun,
   Wallet,
   X,
@@ -19,6 +20,8 @@ import {
 } from 'lucide-react';
 import { useState } from 'react';
 import { useApp } from '@/components/AppProvider';
+
+const ADMIN_EMAIL = 'muhammadzaid83141@gmail.com';
 
 const NAV_ITEMS = [
   { href: '/', label: 'Explore', icon: Search },
@@ -44,6 +47,11 @@ export function Navbar() {
   } = useApp();
   const [mobileOpen, setMobileOpen] = useState(false);
 
+  const navItems =
+    user?.email === ADMIN_EMAIL
+      ? [...NAV_ITEMS, { href: '/admin', label: 'Admin', icon: Shield }]
+      : NAV_ITEMS;
+
   return (
     <header className="sticky top-0 z-40 glass-panel border-x-0 border-t-0">
       <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 h-16 flex items-center justify-between gap-3">
@@ -64,7 +72,7 @@ export function Navbar() {
 
         {/* Desktop Nav */}
         <nav className="hidden md:flex items-center gap-1" aria-label="Main navigation">
-          {NAV_ITEMS.map(({ href, label, icon: Icon }) => {
+          {navItems.map(({ href, label, icon: Icon }) => {
             const active = pathname === href || (href === '/' && pathname.startsWith('/store/'));
             return (
               <Link

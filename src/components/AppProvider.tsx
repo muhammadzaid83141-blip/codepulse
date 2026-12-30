@@ -1,6 +1,6 @@
 'use client';
 
-import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import React, { createContext, useCallback, useContext, useEffect, useRef, useState } from 'react';
 import {
   GoogleAuthProvider,
   onAuthStateChanged,
@@ -9,8 +9,11 @@ import {
   type User,
 } from 'firebase/auth';
 import {
+  collection,
+  deleteDoc,
   doc,
   onSnapshot,
+  serverTimestamp,
   setDoc,
   type Unsubscribe,
 } from 'firebase/firestore';
@@ -89,6 +92,15 @@ export function AppProvider({
   const [submitModalOpen, setSubmitModalOpen] = useState(false);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
 
+  const walletRef = useRef<PaymentInstrumentId[]>(wallet);
+  const savedIdsRef = useRef<string[]>(savedIds);
+  useEffect(() => {
+    walletRef.current = wallet;
+  }, [wallet]);
+  useEffect(() => {
+    savedIdsRef.current = savedIds;
+  }, [savedIds]);
+
   const pushToast = useCallback(
     (text: string, tone: 'success' | 'info' | 'error' = 'success') => {
       const id = Date.now() + Math.floor(Math.random() * 1000);
@@ -102,15 +114,18 @@ export function AppProvider({
 
   // Hydrate visual theme preference only
   useEffect(() => {
-    try {
-      const savedTheme = localStorage.getItem(THEME_STORAGE_KEY);
-      if (savedTheme === 'light' || savedTheme === 'dark') {
-        setTheme(savedTheme);
-        document.documentElement.classList.toggle('dark', savedTheme === 'dark');
+    const id = window.requestAnimationFrame(() => {
+      try {
+        const savedTheme = localStorage.getItem(THEME_STORAGE_KEY);
+        if (savedTheme === 'light' || savedTheme === 'dark') {
+          setTheme(savedTheme);
+          document.documentElement.classList.toggle('dark', savedTheme === 'dark');
+        }
+      } catch {
+        // ignore storage errors
       }
-    } catch {
-      // ignore storage errors
-    }
+    });
+    return () => window.cancelAnimationFrame(id);
   }, []);
 
   // Load live catalog from backend API
@@ -131,16 +146,39 @@ export function AppProvider({
   }, [pushToast]);
 
   useEffect(() => {
-    void refreshCoupons();
-  }, [refreshCoupons]);
+    let cancelled = false;
+    fetch('/api/coupons', { cache: 'no-store' })
+      .then((res) => (res.ok ? res.json() : Promise.reject(new Error('Failed'))))
+      .then((data) => {
+        if (!cancelled && Array.isArray(data.coupons)) {
+          setCoupons(data.coupons);
+        }
+      })
+      .catch(() => {
+        if (!cancelled) {
+          pushToast('Could not refresh offers right now.', 'error');
+        }
+      })
+      .finally(() => {
+        if (!cancelled) {
+          setLoading(false);
+        }
+      });
+    return () => {
+      cancelled = true;
+    };
+  }, [pushToast]);
 
-  // Scoped Firebase Auth + Firestore userPreferences listener
+  // Scoped Firebase Auth + Firestore userPreferences + saved subcollection listeners
   useEffect(() => {
     let unsubPrefs: Unsubscribe | null = null;
+    let unsubSaved: Unsubscribe | null = null;
 
     const unsubAuth = onAuthStateChanged(auth, (currentUser) => {
       unsubPrefs?.();
+      unsubSaved?.();
       unsubPrefs = null;
+      unsubSaved = null;
       setUser(currentUser);
       setAuthLoading(false);
 
@@ -165,17 +203,14 @@ export function AppProvider({
           const nextWallet = Array.isArray(data.wallet)
             ? (data.wallet as PaymentInstrumentId[])
             : [...DEFAULT_WALLET_IDS];
-          const nextSaved = Array.isArray(data.savedIds) ? (data.savedIds as string[]) : [];
           const nextMatch = Boolean(data.matchWalletOnly);
 
           setWallet(nextWallet);
-          setSavedIds(nextSaved);
           setMatchWalletOnlyState(nextMatch);
 
-          // Mirror for Chrome Extension content script bridge
           window.dispatchEvent(
             new CustomEvent('codepulse:wallet-sync', {
-              detail: { wallet: nextWallet, savedIds: nextSaved },
+              detail: { wallet: nextWallet, savedIds: savedIdsRef.current },
             }),
           );
         },
@@ -183,10 +218,31 @@ export function AppProvider({
           handleFirestoreError(err, OperationType.GET, prefPath);
         },
       );
+
+      const savedPath = `userPreferences/${currentUser.uid}/saved`;
+      const savedColRef = collection(db, 'userPreferences', currentUser.uid, 'saved');
+
+      unsubSaved = onSnapshot(
+        savedColRef,
+        (snapshot) => {
+          const ids = snapshot.docs.map((d) => d.id);
+          setSavedIds(ids);
+
+          window.dispatchEvent(
+            new CustomEvent('codepulse:wallet-sync', {
+              detail: { wallet: walletRef.current, savedIds: ids },
+            }),
+          );
+        },
+        (err) => {
+          handleFirestoreError(err, OperationType.LIST, savedPath);
+        },
+      );
     });
 
     return () => {
       unsubPrefs?.();
+      unsubSaved?.();
       unsubAuth();
     };
   }, []);
@@ -233,23 +289,22 @@ export function AppProvider({
       targetUser: User,
       next: {
         wallet: PaymentInstrumentId[];
-        savedIds: string[];
         matchWalletOnly: boolean;
       },
     ) => {
       const prefPath = `userPreferences/${targetUser.uid}`;
+      const cleanWallet = Array.from(new Set(next.wallet)).slice(0, 11);
       const payload = {
         ownerId: targetUser.uid,
-        wallet: Array.from(new Set(next.wallet)).slice(0, 15),
-        savedIds: Array.from(new Set(next.savedIds)).slice(0, 200),
+        wallet: cleanWallet,
         matchWalletOnly: next.matchWalletOnly,
-        updatedAt: new Date().toISOString(),
+        updatedAt: serverTimestamp(),
       };
       try {
         await setDoc(doc(db, 'userPreferences', targetUser.uid), payload);
         window.dispatchEvent(
           new CustomEvent('codepulse:wallet-sync', {
-            detail: { wallet: next.wallet, savedIds: next.savedIds },
+            detail: { wallet: cleanWallet, savedIds: savedIdsRef.current },
           }),
         );
       } catch (err) {
@@ -283,12 +338,11 @@ export function AppProvider({
         setWallet(nextWallet);
         await persistPreferences(activeUser, {
           wallet: nextWallet,
-          savedIds,
           matchWalletOnly,
         });
       })();
     },
-    [wallet, savedIds, matchWalletOnly, signInWithGoogle, persistPreferences],
+    [wallet, matchWalletOnly, signInWithGoogle, persistPreferences],
   );
 
   const setWalletItems = useCallback(
@@ -299,12 +353,11 @@ export function AppProvider({
         setWallet(ids);
         await persistPreferences(activeUser, {
           wallet: ids,
-          savedIds,
           matchWalletOnly,
         });
       })();
     },
-    [savedIds, matchWalletOnly, signInWithGoogle, persistPreferences],
+    [matchWalletOnly, signInWithGoogle, persistPreferences],
   );
 
   const toggleSaved = useCallback(
@@ -313,20 +366,29 @@ export function AppProvider({
         const activeUser = auth.currentUser ?? (await signInWithGoogle());
         if (!activeUser) return;
         const exists = savedIds.includes(id);
-        const nextSaved = exists ? savedIds.filter((item) => item !== id) : [id, ...savedIds];
-        setSavedIds(nextSaved);
-        pushToast(
-          exists ? 'Removed from Saved Codes' : 'Saved to your account',
-          exists ? 'info' : 'success',
-        );
-        await persistPreferences(activeUser, {
-          wallet,
-          savedIds: nextSaved,
-          matchWalletOnly,
-        });
+        const docPath = `userPreferences/${activeUser.uid}/saved/${id}`;
+        const savedDocRef = doc(db, 'userPreferences', activeUser.uid, 'saved', id);
+
+        try {
+          if (exists) {
+            setSavedIds((prev) => prev.filter((item) => item !== id));
+            await deleteDoc(savedDocRef);
+            pushToast('Removed from Saved Codes', 'info');
+          } else {
+            setSavedIds((prev) => (prev.includes(id) ? prev : [id, ...prev]));
+            await setDoc(savedDocRef, {
+              ownerId: activeUser.uid,
+              couponId: id,
+              savedAt: serverTimestamp(),
+            });
+            pushToast('Saved to your account', 'success');
+          }
+        } catch (err) {
+          handleFirestoreError(err, exists ? OperationType.DELETE : OperationType.CREATE, docPath);
+        }
       })();
     },
-    [wallet, savedIds, matchWalletOnly, signInWithGoogle, persistPreferences, pushToast],
+    [savedIds, signInWithGoogle, pushToast],
   );
 
   const setMatchWalletOnly = useCallback(
@@ -335,12 +397,11 @@ export function AppProvider({
       if (auth.currentUser) {
         void persistPreferences(auth.currentUser, {
           wallet,
-          savedIds,
           matchWalletOnly: value,
         });
       }
     },
-    [wallet, savedIds, persistPreferences],
+    [wallet, persistPreferences],
   );
 
   const toggleMatchWallet = useCallback(() => {
@@ -349,7 +410,6 @@ export function AppProvider({
       if (auth.currentUser) {
         void persistPreferences(auth.currentUser, {
           wallet,
-          savedIds,
           matchWalletOnly: next,
         });
       }
@@ -361,7 +421,7 @@ export function AppProvider({
       );
       return next;
     });
-  }, [wallet, savedIds, persistPreferences, pushToast]);
+  }, [wallet, persistPreferences, pushToast]);
 
   const voteCoupon = useCallback(
     async (id: string, vote: VoteType): Promise<CouponWithMeta | null> => {
