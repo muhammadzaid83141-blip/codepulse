@@ -1,0 +1,11 @@
+{
+  "apiKey": "AIzaSyDdO54bgYhCodfCgFD0T2YJaCkoRNFfguE",
+  "appId": "1:88227159676:web:1c34114e4b2e0d744bf3f9",
+  "authDomain": "witty-station-8tpdm.firebaseapp.com",
+  "messagingSenderId": "88227159676",
+  "projectId": "witty-station-8tpdm",
+  "projectNumber": "88227159676",
+  "storageBucket": "witty-station-8tpdm.firebasestorage.app",
+  "version": "2",
+  "firestoreDatabaseId": "codepulse-db"
+}

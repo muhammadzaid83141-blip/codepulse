@@ -6,6 +6,8 @@ import {
   Bookmark,
   CreditCard,
   Link2,
+  LogIn,
+  LogOut,
   Menu,
   Moon,
   Plus,
@@ -28,8 +30,18 @@ const NAV_ITEMS = [
 
 export function Navbar() {
   const pathname = usePathname();
-  const { theme, toggleTheme, wallet, savedIds, matchWalletOnly, toggleMatchWallet, openSubmitModal } =
-    useApp();
+  const {
+    user,
+    signInWithGoogle,
+    signOutUser,
+    theme,
+    toggleTheme,
+    wallet,
+    savedIds,
+    matchWalletOnly,
+    toggleMatchWallet,
+    openSubmitModal,
+  } = useApp();
   const [mobileOpen, setMobileOpen] = useState(false);
 
   return (
@@ -89,7 +101,7 @@ export function Navbar() {
             onClick={toggleMatchWallet}
             aria-pressed={matchWalletOnly}
             title="Filter out bank & UPI offers you don't hold"
-            className={`hidden sm:inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium border transition-all cursor-pointer ${
+            className={`hidden xl:inline-flex items-center gap-2 px-3 py-1.5 rounded-full text-xs font-medium border transition-all cursor-pointer ${
               matchWalletOnly
                 ? 'bg-emerald-500/15 border-emerald-500/40 text-emerald-700 dark:text-emerald-300'
                 : 'bg-[var(--surface-elevated)] border-[var(--surface-border)] text-[var(--text-secondary)] hover:border-[var(--surface-border-strong)]'
@@ -115,6 +127,30 @@ export function Navbar() {
             <Plus className="w-3.5 h-3.5 stroke-[2.5]" />
             Add Code
           </button>
+
+          {/* Auth Button */}
+          {user ? (
+            <button
+              type="button"
+              onClick={() => void signOutUser()}
+              title={`Signed in as ${user.email} — click to sign out`}
+              className="hidden sm:inline-flex items-center gap-1.5 px-2.5 py-1.5 rounded-lg text-xs font-medium border border-[var(--surface-border)] bg-[var(--surface-elevated)] text-[var(--text-primary)] hover:border-rose-500/40 transition-colors cursor-pointer"
+            >
+              <span className="w-5 h-5 rounded-full bg-emerald-500/20 text-emerald-700 dark:text-emerald-300 font-mono text-[10px] font-bold flex items-center justify-center">
+                {(user.displayName || user.email || 'U').slice(0, 1).toUpperCase()}
+              </span>
+              <LogOut className="w-3.5 h-3.5 text-[var(--text-muted)]" />
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={() => void signInWithGoogle()}
+              className="hidden sm:inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium border border-[var(--surface-border-strong)] bg-[var(--surface-elevated)] text-[var(--text-primary)] hover:border-emerald-500/50 transition-colors cursor-pointer"
+            >
+              <LogIn className="w-3.5 h-3.5" />
+              Sign in with Google
+            </button>
+          )}
 
           {/* Theme toggle */}
           <button
@@ -161,21 +197,41 @@ export function Navbar() {
               );
             })}
           </div>
-          <button
-            type="button"
-            onClick={toggleMatchWallet}
-            className={`w-full flex items-center justify-between px-3 py-2 rounded-lg text-xs font-medium border ${
-              matchWalletOnly
-                ? 'bg-emerald-500/12 border-emerald-500/35 text-emerald-700 dark:text-emerald-300'
-                : 'border-[var(--surface-border)] text-[var(--text-secondary)]'
-            }`}
-          >
-            <span className="flex items-center gap-2">
-              <CreditCard className="w-3.5 h-3.5" />
-              Match My Wallet ({wallet.length} saved)
-            </span>
-            <span className="font-mono">{matchWalletOnly ? 'ON' : 'OFF'}</span>
-          </button>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={toggleMatchWallet}
+              className={`flex-1 flex items-center justify-between px-3 py-2 rounded-lg text-xs font-medium border ${
+                matchWalletOnly
+                  ? 'bg-emerald-500/12 border-emerald-500/35 text-emerald-700 dark:text-emerald-300'
+                  : 'border-[var(--surface-border)] text-[var(--text-secondary)]'
+              }`}
+            >
+              <span className="flex items-center gap-2">
+                <CreditCard className="w-3.5 h-3.5" />
+                Match Wallet ({wallet.length})
+              </span>
+              <span className="font-mono">{matchWalletOnly ? 'ON' : 'OFF'}</span>
+            </button>
+
+            {user ? (
+              <button
+                type="button"
+                onClick={() => void signOutUser()}
+                className="px-3 py-2 rounded-lg text-xs font-medium border border-[var(--surface-border)] text-[var(--text-secondary)]"
+              >
+                Sign out
+              </button>
+            ) : (
+              <button
+                type="button"
+                onClick={() => void signInWithGoogle()}
+                className="px-3 py-2 rounded-lg text-xs font-semibold bg-emerald-500 text-zinc-950"
+              >
+                Sign in
+              </button>
+            )}
+          </div>
         </div>
       )}
     </header>

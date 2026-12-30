@@ -1,7 +1,27 @@
 'use client';
 
 import React, { createContext, useCallback, useContext, useEffect, useState } from 'react';
+import {
+  GoogleAuthProvider,
+  onAuthStateChanged,
+  signInWithPopup,
+  signOut,
+  type User,
+} from 'firebase/auth';
+import {
+  doc,
+  onSnapshot,
+  setDoc,
+  type Unsubscribe,
+} from 'firebase/firestore';
+import { ExternalLink, X } from 'lucide-react';
 import { DEFAULT_WALLET_IDS } from '@/data/coupons';
+import {
+  auth,
+  db,
+  handleFirestoreError,
+  OperationType,
+} from '@/lib/firebase-client';
 import type {
   CouponWithMeta,
   NewCouponPayload,
@@ -18,6 +38,10 @@ interface ToastMessage {
 interface AppContextValue {
   coupons: CouponWithMeta[];
   loading: boolean;
+  user: User | null;
+  authLoading: boolean;
+  signInWithGoogle: () => Promise<User | null>;
+  signOutUser: () => Promise<void>;
   theme: 'dark' | 'light';
   toggleTheme: () => void;
   wallet: PaymentInstrumentId[];
@@ -30,7 +54,9 @@ interface AppContextValue {
   toggleMatchWallet: () => void;
   userVotes: Record<string, VoteType>;
   voteCoupon: (id: string, vote: VoteType) => Promise<CouponWithMeta | null>;
-  submitCoupon: (payload: NewCouponPayload) => Promise<{ ok: boolean; coupon?: CouponWithMeta; error?: string }>;
+  submitCoupon: (
+    payload: NewCouponPayload,
+  ) => Promise<{ ok: boolean; coupon?: CouponWithMeta; error?: string }>;
   refreshCoupons: () => Promise<void>;
   submitModalOpen: boolean;
   openSubmitModal: () => void;
@@ -38,13 +64,7 @@ interface AppContextValue {
   pushToast: (text: string, tone?: 'success' | 'info' | 'error') => void;
 }
 
-const STORAGE_KEYS = {
-  theme: 'codepulse_theme',
-  wallet: 'codepulse_wallet',
-  saved: 'codepulse_saved',
-  matchWallet: 'codepulse_match_wallet',
-  votes: 'codepulse_user_votes',
-};
+const THEME_STORAGE_KEY = 'codepulse_theme';
 
 const AppContext = createContext<AppContextValue | null>(null);
 
@@ -56,7 +76,11 @@ export function AppProvider({
   children: React.ReactNode;
 }) {
   const [coupons, setCoupons] = useState<CouponWithMeta[]>(initialCoupons);
-  const [loading, setLoading] = useState(false);
+  const [loading, setLoading] = useState(initialCoupons.length === 0);
+  const [user, setUser] = useState<User | null>(null);
+  const [authLoading, setAuthLoading] = useState(true);
+  const [authFallbackUrl, setAuthFallbackUrl] = useState<string | null>(null);
+
   const [theme, setTheme] = useState<'dark' | 'light'>('dark');
   const [wallet, setWallet] = useState<PaymentInstrumentId[]>([...DEFAULT_WALLET_IDS]);
   const [savedIds, setSavedIds] = useState<string[]>([]);
@@ -64,7 +88,6 @@ export function AppProvider({
   const [userVotes, setUserVotes] = useState<Record<string, VoteType>>({});
   const [submitModalOpen, setSubmitModalOpen] = useState(false);
   const [toasts, setToasts] = useState<ToastMessage[]>([]);
-  const [hydrated, setHydrated] = useState(false);
 
   const pushToast = useCallback(
     (text: string, tone: 'success' | 'info' | 'error' = 'success') => {
@@ -72,55 +95,25 @@ export function AppProvider({
       setToasts((prev) => [...prev.slice(-2), { id, text, tone }]);
       window.setTimeout(() => {
         setToasts((prev) => prev.filter((t) => t.id !== id));
-      }, 2800);
+      }, 3000);
     },
     [],
   );
 
-  // Hydrate client preferences from localStorage
+  // Hydrate visual theme preference only
   useEffect(() => {
     try {
-      const savedTheme = localStorage.getItem(STORAGE_KEYS.theme);
+      const savedTheme = localStorage.getItem(THEME_STORAGE_KEY);
       if (savedTheme === 'light' || savedTheme === 'dark') {
         setTheme(savedTheme);
         document.documentElement.classList.toggle('dark', savedTheme === 'dark');
       }
-
-      const savedWallet = localStorage.getItem(STORAGE_KEYS.wallet);
-      if (savedWallet) {
-        const parsed = JSON.parse(savedWallet);
-        if (Array.isArray(parsed)) {
-          setWallet(parsed as PaymentInstrumentId[]);
-        }
-      }
-
-      const savedBookmarks = localStorage.getItem(STORAGE_KEYS.saved);
-      if (savedBookmarks) {
-        const parsed = JSON.parse(savedBookmarks);
-        if (Array.isArray(parsed)) {
-          setSavedIds(parsed as string[]);
-        }
-      }
-
-      const savedMatch = localStorage.getItem(STORAGE_KEYS.matchWallet);
-      if (savedMatch === 'true') {
-        setMatchWalletOnlyState(true);
-      }
-
-      const savedVotes = localStorage.getItem(STORAGE_KEYS.votes);
-      if (savedVotes) {
-        const parsed = JSON.parse(savedVotes);
-        if (parsed && typeof parsed === 'object') {
-          setUserVotes(parsed as Record<string, VoteType>);
-        }
-      }
     } catch {
-      // Ignore storage access errors in restricted environments
-    } finally {
-      setHydrated(true);
+      // ignore storage errors
     }
   }, []);
 
+  // Load live catalog from backend API
   const refreshCoupons = useCallback(async () => {
     setLoading(true);
     try {
@@ -131,60 +124,147 @@ export function AppProvider({
         setCoupons(data.coupons);
       }
     } catch {
-      pushToast('Could not refresh live codes. Showing cached feed.', 'error');
+      pushToast('Could not refresh offers right now.', 'error');
     } finally {
       setLoading(false);
     }
   }, [pushToast]);
 
-  // Keep live feed synced with server on mount (in case community codes exist in API store)
   useEffect(() => {
     void refreshCoupons();
   }, [refreshCoupons]);
 
+  // Scoped Firebase Auth + Firestore userPreferences listener
   useEffect(() => {
-    if (!hydrated) return;
-    try {
-      localStorage.setItem(STORAGE_KEYS.wallet, JSON.stringify(wallet));
-      window.dispatchEvent(new CustomEvent('codepulse:wallet-sync', { detail: { wallet, savedIds } }));
-    } catch {
-      // ignore
-    }
-  }, [wallet, savedIds, hydrated]);
+    let unsubPrefs: Unsubscribe | null = null;
 
-  useEffect(() => {
-    if (!hydrated) return;
-    try {
-      localStorage.setItem(STORAGE_KEYS.saved, JSON.stringify(savedIds));
-    } catch {
-      // ignore
-    }
-  }, [savedIds, hydrated]);
+    const unsubAuth = onAuthStateChanged(auth, (currentUser) => {
+      unsubPrefs?.();
+      unsubPrefs = null;
+      setUser(currentUser);
+      setAuthLoading(false);
 
-  useEffect(() => {
-    if (!hydrated) return;
-    try {
-      localStorage.setItem(STORAGE_KEYS.matchWallet, String(matchWalletOnly));
-    } catch {
-      // ignore
-    }
-  }, [matchWalletOnly, hydrated]);
+      if (!currentUser) {
+        setWallet([...DEFAULT_WALLET_IDS]);
+        setSavedIds([]);
+        setMatchWalletOnlyState(false);
+        return;
+      }
 
-  useEffect(() => {
-    if (!hydrated) return;
-    try {
-      localStorage.setItem(STORAGE_KEYS.votes, JSON.stringify(userVotes));
-    } catch {
-      // ignore
+      setAuthFallbackUrl(null);
+      const prefPath = `userPreferences/${currentUser.uid}`;
+      const prefRef = doc(db, 'userPreferences', currentUser.uid);
+
+      unsubPrefs = onSnapshot(
+        prefRef,
+        (snapshot) => {
+          if (!snapshot.exists()) {
+            return;
+          }
+          const data = snapshot.data();
+          const nextWallet = Array.isArray(data.wallet)
+            ? (data.wallet as PaymentInstrumentId[])
+            : [...DEFAULT_WALLET_IDS];
+          const nextSaved = Array.isArray(data.savedIds) ? (data.savedIds as string[]) : [];
+          const nextMatch = Boolean(data.matchWalletOnly);
+
+          setWallet(nextWallet);
+          setSavedIds(nextSaved);
+          setMatchWalletOnlyState(nextMatch);
+
+          // Mirror for Chrome Extension content script bridge
+          window.dispatchEvent(
+            new CustomEvent('codepulse:wallet-sync', {
+              detail: { wallet: nextWallet, savedIds: nextSaved },
+            }),
+          );
+        },
+        (err) => {
+          handleFirestoreError(err, OperationType.GET, prefPath);
+        },
+      );
+    });
+
+    return () => {
+      unsubPrefs?.();
+      unsubAuth();
+    };
+  }, []);
+
+  const signInWithGoogle = useCallback(async (): Promise<User | null> => {
+    const standaloneUrl = new URL(window.location.href);
+    if (standaloneUrl.hostname === '127.0.0.1') {
+      standaloneUrl.hostname = 'localhost';
+      window.location.replace(standaloneUrl.toString());
+      return null;
     }
-  }, [userVotes, hydrated]);
+
+    try {
+      const provider = new GoogleAuthProvider();
+      const cred = await signInWithPopup(auth, provider);
+      setAuthFallbackUrl(null);
+      pushToast(`Signed in as ${cred.user.displayName || cred.user.email}`, 'success');
+      return cred.user;
+    } catch (err: unknown) {
+      const code =
+        err && typeof err === 'object' && 'code' in err ? String((err as { code: unknown }).code) : '';
+      if (
+        window.self !== window.top ||
+        code === 'auth/popup-blocked' ||
+        code === 'auth/popup-closed-by-user' ||
+        code === 'auth/cancelled-popup-request' ||
+        code === 'auth/unauthorized-domain'
+      ) {
+        setAuthFallbackUrl(standaloneUrl.toString());
+      }
+      pushToast('Sign-in was cancelled or blocked by the browser.', 'info');
+      return null;
+    }
+  }, [pushToast]);
+
+  const signOutUser = useCallback(async () => {
+    await signOut(auth);
+    setUserVotes({});
+    pushToast('Signed out', 'info');
+  }, [pushToast]);
+
+  const persistPreferences = useCallback(
+    async (
+      targetUser: User,
+      next: {
+        wallet: PaymentInstrumentId[];
+        savedIds: string[];
+        matchWalletOnly: boolean;
+      },
+    ) => {
+      const prefPath = `userPreferences/${targetUser.uid}`;
+      const payload = {
+        ownerId: targetUser.uid,
+        wallet: Array.from(new Set(next.wallet)).slice(0, 15),
+        savedIds: Array.from(new Set(next.savedIds)).slice(0, 200),
+        matchWalletOnly: next.matchWalletOnly,
+        updatedAt: new Date().toISOString(),
+      };
+      try {
+        await setDoc(doc(db, 'userPreferences', targetUser.uid), payload);
+        window.dispatchEvent(
+          new CustomEvent('codepulse:wallet-sync', {
+            detail: { wallet: next.wallet, savedIds: next.savedIds },
+          }),
+        );
+      } catch (err) {
+        handleFirestoreError(err, OperationType.WRITE, prefPath);
+      }
+    },
+    [],
+  );
 
   const toggleTheme = useCallback(() => {
     setTheme((prev) => {
       const next = prev === 'dark' ? 'light' : 'dark';
       document.documentElement.classList.toggle('dark', next === 'dark');
       try {
-        localStorage.setItem(STORAGE_KEYS.theme, next);
+        localStorage.setItem(THEME_STORAGE_KEY, next);
       } catch {
         // ignore
       }
@@ -192,37 +272,87 @@ export function AppProvider({
     });
   }, []);
 
-  const toggleWalletItem = useCallback((id: PaymentInstrumentId) => {
-    setWallet((prev) =>
-      prev.includes(id) ? prev.filter((item) => item !== id) : [...prev, id],
-    );
-  }, []);
+  const toggleWalletItem = useCallback(
+    (id: PaymentInstrumentId) => {
+      void (async () => {
+        const activeUser = auth.currentUser ?? (await signInWithGoogle());
+        if (!activeUser) return;
+        const nextWallet = wallet.includes(id)
+          ? wallet.filter((item) => item !== id)
+          : [...wallet, id];
+        setWallet(nextWallet);
+        await persistPreferences(activeUser, {
+          wallet: nextWallet,
+          savedIds,
+          matchWalletOnly,
+        });
+      })();
+    },
+    [wallet, savedIds, matchWalletOnly, signInWithGoogle, persistPreferences],
+  );
 
-  const setWalletItems = useCallback((ids: PaymentInstrumentId[]) => {
-    setWallet(ids);
-  }, []);
+  const setWalletItems = useCallback(
+    (ids: PaymentInstrumentId[]) => {
+      void (async () => {
+        const activeUser = auth.currentUser ?? (await signInWithGoogle());
+        if (!activeUser) return;
+        setWallet(ids);
+        await persistPreferences(activeUser, {
+          wallet: ids,
+          savedIds,
+          matchWalletOnly,
+        });
+      })();
+    },
+    [savedIds, matchWalletOnly, signInWithGoogle, persistPreferences],
+  );
 
   const toggleSaved = useCallback(
     (id: string) => {
-      setSavedIds((prev) => {
-        const exists = prev.includes(id);
+      void (async () => {
+        const activeUser = auth.currentUser ?? (await signInWithGoogle());
+        if (!activeUser) return;
+        const exists = savedIds.includes(id);
+        const nextSaved = exists ? savedIds.filter((item) => item !== id) : [id, ...savedIds];
+        setSavedIds(nextSaved);
         pushToast(
-          exists ? 'Removed from Saved Codes' : 'Saved to your bookmarks',
+          exists ? 'Removed from Saved Codes' : 'Saved to your account',
           exists ? 'info' : 'success',
         );
-        return exists ? prev.filter((item) => item !== id) : [id, ...prev];
-      });
+        await persistPreferences(activeUser, {
+          wallet,
+          savedIds: nextSaved,
+          matchWalletOnly,
+        });
+      })();
     },
-    [pushToast],
+    [wallet, savedIds, matchWalletOnly, signInWithGoogle, persistPreferences, pushToast],
   );
 
-  const setMatchWalletOnly = useCallback((value: boolean) => {
-    setMatchWalletOnlyState(value);
-  }, []);
+  const setMatchWalletOnly = useCallback(
+    (value: boolean) => {
+      setMatchWalletOnlyState(value);
+      if (auth.currentUser) {
+        void persistPreferences(auth.currentUser, {
+          wallet,
+          savedIds,
+          matchWalletOnly: value,
+        });
+      }
+    },
+    [wallet, savedIds, persistPreferences],
+  );
 
   const toggleMatchWallet = useCallback(() => {
     setMatchWalletOnlyState((prev) => {
       const next = !prev;
+      if (auth.currentUser) {
+        void persistPreferences(auth.currentUser, {
+          wallet,
+          savedIds,
+          matchWalletOnly: next,
+        });
+      }
       pushToast(
         next
           ? 'Wallet Match ON — showing only eligible offers'
@@ -231,67 +361,64 @@ export function AppProvider({
       );
       return next;
     });
-  }, [pushToast]);
+  }, [wallet, savedIds, persistPreferences, pushToast]);
 
   const voteCoupon = useCallback(
     async (id: string, vote: VoteType): Promise<CouponWithMeta | null> => {
-      // Optimistically update local state immediately
-      let optimistic: CouponWithMeta | null = null;
-      setCoupons((prev) =>
-        prev.map((c) => {
-          if (c.id !== id) return c;
-          const workedCount = vote === 'worked' ? c.workedCount + 1 : c.workedCount;
-          const expiredCount = vote === 'expired' ? c.expiredCount + 1 : c.expiredCount;
-          const totalVotes = workedCount + expiredCount;
-          optimistic = {
-            ...c,
-            workedCount,
-            expiredCount,
-            totalVotes,
-            successRate: totalVotes > 0 ? Math.round((workedCount / totalVotes) * 100) : null,
-            lastVerifiedAt: vote === 'worked' ? new Date().toISOString() : c.lastVerifiedAt,
-          };
-          return optimistic;
-        }),
-      );
-      setUserVotes((prev) => ({ ...prev, [id]: vote }));
+      const activeUser = auth.currentUser ?? (await signInWithGoogle());
+      if (!activeUser) return null;
 
       try {
+        const idToken = await activeUser.getIdToken();
         const res = await fetch('/api/coupons/vote', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${idToken}`,
+          },
           body: JSON.stringify({ id, vote }),
         });
-        if (!res.ok) throw new Error('Vote request failed');
         const data = await res.json();
-        if (data.coupon) {
-          setCoupons((prev) =>
-            prev.map((c) => (c.id === id ? (data.coupon as CouponWithMeta) : c)),
-          );
-          pushToast(
-            vote === 'worked'
-              ? `Marked worked — live score now ${data.coupon.successRate}%`
-              : `Reported expired — updated score to ${data.coupon.successRate}%`,
-            vote === 'worked' ? 'success' : 'info',
-          );
-          return data.coupon as CouponWithMeta;
+        if (!res.ok || !data.coupon) {
+          pushToast(data.error || 'Could not record vote.', 'error');
+          return null;
         }
+        setUserVotes((prev) => ({ ...prev, [id]: vote }));
+        setCoupons((prev) =>
+          prev.map((c) => (c.id === id ? (data.coupon as CouponWithMeta) : c)),
+        );
+        pushToast(
+          vote === 'worked'
+            ? `Marked worked — live score now ${data.coupon.successRate}%`
+            : `Reported expired — updated score to ${data.coupon.successRate}%`,
+          vote === 'worked' ? 'success' : 'info',
+        );
+        return data.coupon as CouponWithMeta;
       } catch {
-        pushToast('Vote saved locally', 'info');
+        pushToast('Network error while recording vote.', 'error');
+        return null;
       }
-      return optimistic;
     },
-    [pushToast],
+    [signInWithGoogle, pushToast],
   );
 
   const submitCoupon = useCallback(
     async (
       payload: NewCouponPayload,
     ): Promise<{ ok: boolean; coupon?: CouponWithMeta; error?: string }> => {
+      const activeUser = auth.currentUser ?? (await signInWithGoogle());
+      if (!activeUser) {
+        return { ok: false, error: 'Please sign in with Google to publish a code.' };
+      }
+
       try {
+        const idToken = await activeUser.getIdToken();
         const res = await fetch('/api/coupons', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${idToken}`,
+          },
           body: JSON.stringify(payload),
         });
         const data = await res.json();
@@ -306,7 +433,7 @@ export function AppProvider({
         return { ok: false, error: 'Network error while submitting coupon.' };
       }
     },
-    [pushToast],
+    [signInWithGoogle, pushToast],
   );
 
   const openSubmitModal = useCallback(() => setSubmitModalOpen(true), []);
@@ -317,6 +444,10 @@ export function AppProvider({
       value={{
         coupons,
         loading,
+        user,
+        authLoading,
+        signInWithGoogle,
+        signOutUser,
         theme,
         toggleTheme,
         wallet,
@@ -337,6 +468,31 @@ export function AppProvider({
         pushToast,
       }}
     >
+      {authFallbackUrl && (
+        <div
+          role="alert"
+          className="bg-amber-500/15 border-b border-amber-500/30 text-amber-800 dark:text-amber-200 px-4 py-2 text-xs flex items-center justify-center gap-3 flex-wrap"
+        >
+          <span>Pop-up sign-in was blocked in this view.</span>
+          <a
+            href={authFallbackUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1 font-semibold underline"
+          >
+            Open in Browser to Sign In
+            <ExternalLink className="w-3 h-3" />
+          </a>
+          <button
+            type="button"
+            onClick={() => setAuthFallbackUrl(null)}
+            aria-label="Dismiss sign-in notice"
+            className="opacity-70 hover:opacity-100 cursor-pointer"
+          >
+            <X className="w-3.5 h-3.5" />
+          </button>
+        </div>
+      )}
       {children}
       {/* Toast Stack */}
       <div

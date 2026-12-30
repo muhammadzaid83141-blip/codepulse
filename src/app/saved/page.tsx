@@ -32,7 +32,7 @@ export default function SavedPage() {
             Saved Codes
           </h1>
           <p className="text-sm text-[var(--text-secondary)]">
-            Your bookmarked promo codes and bank offers, synced locally in your browser for quick checkout access.
+            Your bookmarked promo codes and bank offers, synced to your account for quick checkout access.
           </p>
         </div>
 

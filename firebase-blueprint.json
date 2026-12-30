@@ -1,0 +1,77 @@
+{
+  "entities": {
+    "Coupon": {
+      "title": "Coupon",
+      "description": "Public coupon, promo code, or bank offer stored in Firestore and managed exclusively by the backend API.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Unique coupon ID", "maxLength": 100 },
+        "platform": { "type": "string", "description": "Merchant name", "maxLength": 80 },
+        "domain": { "type": "string", "description": "Normalized domain name", "maxLength": 120 },
+        "brandInitials": { "type": "string", "description": "2-char monogram", "maxLength": 4 },
+        "brandColor": { "type": "string", "description": "Hex brand color", "maxLength": 20 },
+        "category": { "type": "string", "description": "Offer category", "maxLength": 40 },
+        "title": { "type": "string", "description": "Discount headline", "maxLength": 160 },
+        "description": { "type": "string", "description": "Offer terms and notes", "maxLength": 600 },
+        "code": { "type": "string", "description": "Uppercase promo code", "maxLength": 40 },
+        "discountType": { "type": "string", "description": "flat or percent", "maxLength": 10 },
+        "discountValue": { "type": "number", "description": "Numeric discount amount or percent" },
+        "maxDiscount": { "type": "number", "description": "Optional max discount cap in INR" },
+        "minOrder": { "type": "number", "description": "Minimum cart value in INR" },
+        "currency": { "type": "string", "description": "Currency code (INR)", "maxLength": 8 },
+        "paymentRequirement": { "type": "string", "description": "Required card or UPI instrument or null", "maxLength": 60 },
+        "newUserOnly": { "type": "boolean", "description": "First-order restriction flag" },
+        "offerKind": { "type": "string", "description": "platform, bank, or cashback", "maxLength": 20 },
+        "stackable": { "type": "boolean", "description": "Whether offer stacks with bank/cashback offers" },
+        "stackingNote": { "type": "string", "description": "Optional stacking compatibility note", "maxLength": 200 },
+        "workedCount": { "type": "number", "description": "Verified positive votes count" },
+        "expiredCount": { "type": "number", "description": "Reported expired votes count" },
+        "lastVerifiedAt": { "type": "string", "description": "ISO timestamp of last verification", "maxLength": 40 },
+        "expiryDate": { "type": "string", "description": "Expiry date YYYY-MM-DD", "maxLength": 20 },
+        "source": { "type": "string", "description": "verified or community", "maxLength": 20 },
+        "tags": { "type": "array", "description": "Descriptive tags" },
+        "ownerId": { "type": "string", "description": "UID of submitting user for community codes", "maxLength": 128 }
+      },
+      "required": ["id", "platform", "domain", "category", "title", "code", "discountType", "discountValue", "minOrder", "currency", "newUserOnly", "offerKind", "stackable", "workedCount", "expiredCount", "lastVerifiedAt", "expiryDate", "source", "tags"]
+    },
+    "CouponVote": {
+      "title": "CouponVote",
+      "description": "Server-only ledger mapping one authenticated user vote per coupon to prevent count spoofing.",
+      "type": "object",
+      "properties": {
+        "couponId": { "type": "string", "description": "Target coupon ID", "maxLength": 100 },
+        "uid": { "type": "string", "description": "Voter Firebase Auth UID", "maxLength": 128 },
+        "vote": { "type": "string", "description": "worked or expired", "maxLength": 12 },
+        "updatedAt": { "type": "string", "description": "ISO timestamp", "maxLength": 40 }
+      },
+      "required": ["couponId", "uid", "vote", "updatedAt"]
+    },
+    "UserPreferences": {
+      "title": "UserPreferences",
+      "description": "Private user-owned wallet instruments, bookmarked coupon IDs, and filter toggle.",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "description": "Owner Firebase Auth UID", "maxLength": 128 },
+        "wallet": { "type": "array", "description": "Saved payment instrument IDs (max 15)" },
+        "savedIds": { "type": "array", "description": "Bookmarked coupon IDs (max 200)" },
+        "matchWalletOnly": { "type": "boolean", "description": "Global wallet filter preference" },
+        "updatedAt": { "type": "string", "description": "ISO timestamp", "maxLength": 40 }
+      },
+      "required": ["ownerId", "wallet", "savedIds", "matchWalletOnly", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/coupons/{couponId}": {
+      "schema": "Coupon",
+      "description": "Server-managed catalog of promo codes and bank offers (read/written via backend Admin SDK APIs)"
+    },
+    "/couponVotes/{voteId}": {
+      "schema": "CouponVote",
+      "description": "Server-only per-user vote ledger preventing duplicate or forged voting"
+    },
+    "/userPreferences/{uid}": {
+      "schema": "UserPreferences",
+      "description": "Per-user private saved Cards/UPI wallet and bookmarked codes"
+    }
+  }
+}

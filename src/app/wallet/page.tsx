@@ -117,7 +117,7 @@ export default function WalletPage() {
             My Cards & UPI Wallet
           </h1>
           <p className="text-sm text-[var(--text-secondary)] max-w-2xl">
-            Save the cards and UPI apps you hold once (persisted locally in your browser). CodePulse automatically hides every bank offer you don&apos;t qualify for.
+            Save the cards and UPI apps you hold once to your account. CodePulse automatically hides every bank offer you don&apos;t qualify for.
           </p>
         </div>
 

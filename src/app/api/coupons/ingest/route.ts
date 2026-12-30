@@ -2,6 +2,7 @@ import { NextRequest } from 'next/server';
 import { getPersistenceInfo, ingestCoupons } from '@/lib/coupon-store';
 import { jsonWithCors, optionsCorsResponse } from '@/lib/cors';
 import { parseRawDealLines } from '@/lib/deal-parser';
+import { verifyRequestUser } from '@/lib/firebase-admin';
 import type { CouponCategory, NewCouponPayload } from '@/types/coupon';
 
 const VALID_CATEGORIES = new Set<CouponCategory>([
@@ -19,47 +20,66 @@ export function OPTIONS() {
   return optionsCorsResponse();
 }
 
-export function GET() {
-  return jsonWithCors({
-    ok: true,
-    endpoint: '/api/coupons/ingest',
-    auth: process.env.CODEPULSE_INGEST_KEY
-      ? 'Requires x-ingest-key header matching CODEPULSE_INGEST_KEY'
-      : 'Open in local dev (set CODEPULSE_INGEST_KEY in production)',
-    persistence: getPersistenceInfo(),
-    acceptedFormats: {
-      structuredBatch: {
-        feedName: 'optional-source-name',
-        updateExisting: false,
-        items: [
-          {
-            platform: 'Swiggy',
-            domain: 'swiggy.com',
-            category: 'Food',
-            code: 'FEST200',
-            title: 'Flat ₹200 OFF above ₹699',
-            minOrder: 699,
-            paymentRequirement: 'HDFC Credit',
-            expiryDate: '2027-02-28',
-            stackable: true,
-          },
-        ],
+export async function GET() {
+  try {
+    const persistence = await getPersistenceInfo();
+    return jsonWithCors({
+      ok: true,
+      endpoint: '/api/coupons/ingest',
+      auth: 'Requires either x-ingest-key header matching CODEPULSE_INGEST_KEY or Authorization: Bearer <Firebase ID Token>',
+      persistence,
+      acceptedFormats: {
+        structuredBatch: {
+          feedName: 'optional-source-name',
+          updateExisting: false,
+          items: [
+            {
+              platform: 'Swiggy',
+              domain: 'swiggy.com',
+              category: 'Food',
+              code: 'FEST200',
+              title: 'Flat ₹200 OFF above ₹699',
+              minOrder: 699,
+              paymentRequirement: 'HDFC Credit',
+              expiryDate: '2027-02-28',
+              stackable: true,
+            },
+          ],
+        },
+        rawTextFeed: {
+          feedName: 'telegram-deal-scraper',
+          rawText: 'Swiggy: Flat ₹200 OFF above ₹699 with code FEST200 (HDFC Credit)',
+        },
       },
-      rawTextFeed: {
-        feedName: 'telegram-deal-scraper',
-        rawText: 'Swiggy: Flat ₹200 OFF above ₹699 with code FEST200 (HDFC Credit)',
-      },
-    },
-  });
+    });
+  } catch (err) {
+    console.error('GET /api/coupons/ingest failed:', err);
+    return jsonWithCors({ ok: false, error: 'Failed to read persistence status.' }, 500);
+  }
 }
 
 export async function POST(request: NextRequest) {
   const configuredKey = process.env.CODEPULSE_INGEST_KEY;
-  if (configuredKey) {
-    const provided = request.headers.get('x-ingest-key');
-    if (provided !== configuredKey) {
-      return jsonWithCors({ ok: false, error: 'Unauthorized: invalid x-ingest-key header.' }, 401);
+  const providedKey = request.headers.get('x-ingest-key');
+  const keyAuthorized = Boolean(configuredKey && providedKey && providedKey === configuredKey);
+
+  let ownerId: string | undefined;
+  if (!keyAuthorized) {
+    const user = await verifyRequestUser(request);
+    const adminEmail = process.env.CODEPULSE_ADMIN_EMAIL || 'muhammadzaid83141@gmail.com';
+    const isVerifiedAdmin = Boolean(
+      user && user.email_verified === true && user.email === adminEmail,
+    );
+    if (!isVerifiedAdmin) {
+      return jsonWithCors(
+        {
+          ok: false,
+          error: 'Unauthorized: requires valid x-ingest-key header or verified admin account.',
+        },
+        403,
+      );
     }
+    ownerId = user?.uid;
   }
 
   try {
@@ -118,9 +138,10 @@ export async function POST(request: NextRequest) {
       );
     }
 
-    const result = ingestCoupons(collected, {
+    const result = await ingestCoupons(collected, {
       feedName: body.feedName?.trim() || 'API Feed',
       updateExisting: Boolean(body.updateExisting),
+      ownerId,
     });
 
     return jsonWithCors(
@@ -140,7 +161,8 @@ export async function POST(request: NextRequest) {
       },
       201,
     );
-  } catch {
-    return jsonWithCors({ ok: false, error: 'Invalid JSON payload.' }, 400);
+  } catch (err) {
+    console.error('POST /api/coupons/ingest failed:', err);
+    return jsonWithCors({ ok: false, error: 'Invalid JSON payload or ingestion failed.' }, 400);
   }
 }

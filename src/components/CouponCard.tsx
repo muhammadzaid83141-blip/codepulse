@@ -102,11 +102,11 @@ export function CouponCard({
   const handleVote = async (vote: 'worked' | 'expired') => {
     if (voting) return;
     setVoting(true);
-    if (vote === 'worked') {
+    const result = await voteCoupon(coupon.id, vote);
+    if (result && vote === 'worked') {
       setBursting(true);
       window.setTimeout(() => setBursting(false), 700);
     }
-    await voteCoupon(coupon.id, vote);
     setVoting(false);
   };
 

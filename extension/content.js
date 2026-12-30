@@ -1,5 +1,5 @@
 (() => {
-  const DEFAULT_API = "http://localhost:3000";
+  const DEFAULT_API = "https://codepulse-88227159676.asia-east1.run.app";
 
   const PROMO_SELECTORS = [
     'input[name*="coupon" i]',
@@ -52,22 +52,35 @@
   }
 
   // 1. Wallet Sync Bridge on CodePulse web app pages
-  function syncWalletFromWebApp() {
+  function syncWalletFromWebApp(ev) {
     try {
+      const detail = ev && ev.detail ? ev.detail : null;
+      if (detail && (Array.isArray(detail.wallet) || Array.isArray(detail.savedIds))) {
+        const payload = { codepulse_wallet_synced_at: new Date().toISOString() };
+        if (Array.isArray(detail.wallet)) payload.codepulse_wallet = detail.wallet;
+        if (Array.isArray(detail.savedIds)) payload.codepulse_saved = detail.savedIds;
+        chrome.storage.local.set(payload);
+        return;
+      }
       const rawWallet = window.localStorage.getItem("codepulse_wallet");
       const rawSaved = window.localStorage.getItem("codepulse_saved");
       if (!rawWallet && !rawSaved) return;
-      const payload = {};
+      const payload = { codepulse_wallet_synced_at: new Date().toISOString() };
       if (rawWallet) payload.codepulse_wallet = JSON.parse(rawWallet);
       if (rawSaved) payload.codepulse_saved = JSON.parse(rawSaved);
-      payload.codepulse_wallet_synced_at = new Date().toISOString();
       chrome.storage.local.set(payload);
     } catch {
       // ignore storage errors
     }
   }
 
-  if (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1") {
+  const isCodePulseApp =
+    window.location.hostname === "localhost" ||
+    window.location.hostname === "127.0.0.1" ||
+    window.location.hostname === "codepulse-88227159676.asia-east1.run.app" ||
+    window.location.hostname === "codepulse-c7xkvhzsua-de.a.run.app";
+
+  if (isCodePulseApp) {
     syncWalletFromWebApp();
     window.addEventListener("codepulse:wallet-sync", syncWalletFromWebApp);
     window.addEventListener("storage", syncWalletFromWebApp);
@@ -92,7 +105,7 @@
 
   // 3. Inject subtle floating pill when a checkout promo input is detected on merchant pages
   async function maybeInjectPill() {
-    if (window.location.hostname === "localhost" || window.location.hostname === "127.0.0.1") {
+    if (isCodePulseApp) {
       return;
     }
     if (document.getElementById("codepulse-floating-pill")) return;

@@ -1,4 +1,4 @@
-const DEFAULT_API_BASE = "http://localhost:3000";
+const DEFAULT_API_BASE = "https://codepulse-88227159676.asia-east1.run.app";
 
 const FALLBACK_COUPONS = [
   {
