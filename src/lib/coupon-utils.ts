@@ -195,13 +195,13 @@ export function inferPaymentRequirement(
   if (/hdfc (?:bank )?credit|hdfc offer|hdfc users|hdfc exclusive/.test(combined)) {
     return 'HDFC Credit';
   }
-  if (/sbi card/.test(combined)) return 'SBI Credit';
+  if (/sbi ?card|sbi(?:\/ ?tata)? credit card/.test(combined)) return 'SBI Credit';
   if (/axis bank .*credit|axis neo/.test(combined)) return 'Axis Credit';
   if (/kotak (?:bank|exclusive|users|debit)/.test(combined)) return 'Kotak Debit';
   if (/onecard/.test(combined)) return 'OneCard';
   if (/phonepe/.test(combined)) return 'PhonePe';
   if (/google pay|\bgpay\b/.test(combined)) return 'Google Pay';
-  if (/paytm/.test(combined)) return 'Paytm UPI';
+  if (/paytm/.test(combined) && !/(?:exclud|not valid on)[^.]*paytm/.test(combined)) return 'Paytm UPI';
   if (/cred pay|cred upi/.test(combined)) return 'CRED Pay';
   return null;
 }

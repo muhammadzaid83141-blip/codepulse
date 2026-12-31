@@ -115,4 +115,17 @@ describe('generateChatReply grounded assistant', () => {
     assert.ok(wn.offers.every((o) => o.domain === 'winni.in'));
     assert.match(wn.reply, /Found \*\*9 verified offer\(s\)\*\* for \*\*Winni\*\*/);
   });
+
+  it('retrieves Air India and Treebo verified offers with exact counts', () => {
+    const now = Date.parse('2026-12-31T12:00:00Z');
+    const ai = generateChatReply('air india flight promo codes', SAMPLE_LIVE_OFFERS, [], now);
+    assert.equal(ai.offers.length, 6);
+    assert.ok(ai.offers.every((o) => o.domain === 'airindia.com'));
+    assert.match(ai.reply, /Found \*\*8 verified offer\(s\)\*\* for \*\*Air India\*\*/);
+
+    const tb = generateChatReply('treebo hotel coupon code', SAMPLE_LIVE_OFFERS, [], now);
+    assert.equal(tb.offers.length, 2);
+    assert.ok(tb.offers.every((o) => o.domain === 'treebo.com'));
+    assert.match(tb.reply, /Found \*\*2 verified offer\(s\)\*\* for \*\*Treebo\*\*/);
+  });
 });

@@ -178,6 +178,8 @@ export const PLATFORM_DIRECTORY: PlatformDirectoryEntry[] = [
   { platform: 'AbhiBus', domain: 'abhibus.com', brandInitials: 'AB', brandColor: '#DC2626', category: 'Travel', aliases: ['abhibus', 'abhi bus', 'abhibus.com'] },
   { platform: 'Yatra', domain: 'yatra.com', brandInitials: 'YT', brandColor: '#E11D48', category: 'Travel', aliases: ['yatra', 'yatra.com'] },
   { platform: 'Winni', domain: 'winni.in', brandInitials: 'WN', brandColor: '#EC4899', category: 'Shopping', aliases: ['winni', 'winni.in'] },
+  { platform: 'Air India', domain: 'airindia.com', brandInitials: 'AI', brandColor: '#B91C1C', category: 'Travel', aliases: ['air india', 'airindia', 'airindia.com'] },
+  { platform: 'Treebo', domain: 'treebo.com', brandInitials: 'TB', brandColor: '#0D9488', category: 'Travel', aliases: ['treebo', 'treeboclub', 'treebo.com'] },
 ];
 
 export const OFFICIAL_OFFER_URLS: Record<string, string> = {
@@ -229,6 +231,8 @@ export const OFFICIAL_OFFER_URLS: Record<string, string> = {
   'abhibus.com': 'https://www.abhibus.com/bus-offers',
   'yatra.com': 'https://www.yatra.com/offer/dom/listing/domestic-flight-deals',
   'winni.in': 'https://www.winni.in/offers',
+  'airindia.com': 'https://www.airindia.com/in/en/book/exclusive-deals.html',
+  'treebo.com': 'https://www.treebo.com/blog/treebo-coupons-and-offers/',
 };
 
 /**

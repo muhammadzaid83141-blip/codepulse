@@ -208,5 +208,26 @@ describe('coupon-utils core helpers', () => {
       inferPaymentRequirement('Flat 15% Off Sitewide', 'Valid on fnp.com for all users.'),
       null,
     );
+    assert.equal(
+      inferPaymentRequirement(
+        'SBICARD Credit Card EMI: Flat 12% Instant Discount (Up to ₹10,000)',
+        'Not valid on Corporate, Paytm, Cashback card and Rupay Credit Card UPI transactions.',
+      ),
+      'SBI Credit',
+    );
+    assert.equal(
+      inferPaymentRequirement(
+        'ICICI Bank Credit Card EMI: Flat 10% Instant Discount (Up to ₹8,000)',
+        'Valid on ICICI Bank Credit Card EMI (6M+ tenure, including Amazon Pay ICICI Credit Card).',
+      ),
+      'ICICI Credit',
+    );
+    assert.equal(
+      inferPaymentRequirement(
+        'Paytm UPI Cashback Offer',
+        'Valid on Paytm UPI transactions.',
+      ),
+      'Paytm UPI',
+    );
   });
 });
