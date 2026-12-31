@@ -1,30 +1,34 @@
-name: Daily Sync & Freshness Monitor
+name: 6-Hour Sync & Freshness Monitor
 
 on:
   schedule:
-    # Daily at 03:00 UTC (08:30 AM IST)
-    - cron: '0 3 * * *'
+    # Every 6 hours (00:00, 06:00, 12:00, 18:00 UTC)
+    - cron: '0 */6 * * *'
   workflow_dispatch:
 
 jobs:
   sync-and-audit:
     runs-on: ubuntu-latest
     steps:
-      - name: Trigger Cuelinks offer sync (when CODEPULSE_INGEST_KEY secret is set)
+      - name: Trigger authorized affiliate offer sync (Cuelinks + Admitad)
         env:
           BASE_URL: https://codepulse-deals.cloud.run
           INGEST_KEY: ${{ secrets.CODEPULSE_INGEST_KEY }}
         run: |
           if [ -z "$INGEST_KEY" ]; then
-            echo "CODEPULSE_INGEST_KEY secret not set — skipping automated Cuelinks sync."
+            echo "CODEPULSE_INGEST_KEY secret not set — skipping automated affiliate network sync."
             exit 0
           fi
-          curl -sS -X POST "$BASE_URL/api/admin/sync" \
-            -H "Content-Type: application/json" \
-            -H "x-ingest-key: $INGEST_KEY" \
-            -d '{"network":"cuelinks"}' || true
+          for net in cuelinks admitad; do
+            echo "Syncing $net..."
+            curl -sS -X POST "$BASE_URL/api/admin/sync" \
+              -H "Content-Type: application/json" \
+              -H "x-ingest-key: $INGEST_KEY" \
+              -d "{\"network\":\"$net\"}" || true
+            echo ""
+          done
 
-      - name: Run live route & data integrity health check
+      - name: Run live route, chatbot & data integrity health check
         env:
           BASE_URL: https://codepulse-deals.cloud.run
         run: |
@@ -53,11 +57,28 @@ jobs:
               (c) => !c.id.startsWith('cuelinks_') && !c.id.startsWith('admitad_') && !c.id.startsWith('manual_'),
             );
 
-            const todayUtc = new Date().toISOString().slice(0, 10);
+            const now = Date.now();
+            const sevenDaysMs = 7 * 24 * 60 * 60 * 1000;
+            const expiringSoon = coupons.filter((c) => {
+              if (!c.expiryDate) return false;
+              const exp = new Date(`${c.expiryDate}T23:59:59Z`).getTime();
+              return !Number.isNaN(exp) && exp >= now && exp - now <= sevenDaysMs;
+            });
+
+            const chatRes = await fetch(base + '/api/chat', {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ message: 'ixigo' }),
+            });
+            const chatStatus = chatRes.status;
+
+            const stamp = new Date().toISOString();
             const lines = [
-              `## CodePulse Daily Affiliate Health Report (${todayUtc})`,
+              `## CodePulse 6-Hour Affiliate Health Report (${stamp})`,
               `- **Live Verified Offers:** ${coupons.length}`,
+              `- **Expiring Within 7 Days:** ${expiringSoon.length}`,
               `- **Legacy / Unverified Docs:** ${legacy.length}`,
+              `- **Chatbot API (\`POST /api/chat\`):** HTTP ${chatStatus}`,
               '',
               '### Route Health',
               ...pageResults.map((r) => `- \`${r.path}\`: HTTP ${r.status}`),
@@ -72,6 +93,9 @@ jobs:
             const failedPages = pageResults.filter((r) => r.status !== 200);
             if (failedPages.length > 0) {
               throw new Error(`Health check failed: ${failedPages.map((p) => `${p.path}=${p.status}`).join(', ')}`);
+            }
+            if (chatStatus !== 200) {
+              throw new Error(`Chatbot API failed: HTTP ${chatStatus}`);
             }
             if (legacy.length > 0) {
               throw new Error(`Found ${legacy.length} legacy/unverified docs in catalog`);

@@ -2,6 +2,7 @@ import type { Metadata } from 'next';
 import { Geist, Geist_Mono } from 'next/font/google';
 import { Suspense } from 'react';
 import { AppProvider } from '@/components/AppProvider';
+import { DealChatbot } from '@/components/DealChatbot';
 import { Navbar } from '@/components/Navbar';
 import { ServiceWorkerRegistrar } from '@/components/ServiceWorkerRegistrar';
 import { SubmitModal } from '@/components/SubmitModal';
@@ -120,6 +121,7 @@ export default function RootLayout({
             </div>
           </footer>
           <SubmitModal />
+          <DealChatbot />
           <ServiceWorkerRegistrar />
         </AppProvider>
       </body>

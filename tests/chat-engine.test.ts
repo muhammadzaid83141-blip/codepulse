@@ -1,0 +1,82 @@
+import assert from 'node:assert/strict';
+import { describe, it } from 'node:test';
+import { OFFICIAL_VERIFIED_OFFERS } from '../src/data/official-merchant-offers';
+import { generateChatReply } from '../src/lib/chat-engine';
+import { attachMeta } from '../src/lib/coupon-utils';
+import type { CouponWithMeta } from '../src/types/coupon';
+
+const SAMPLE_LIVE_OFFERS: CouponWithMeta[] = OFFICIAL_VERIFIED_OFFERS.map((o) =>
+  attachMeta({
+    id: o.id,
+    platform: o.store_name,
+    domain: o.store_domain,
+    brandInitials: o.store_name.slice(0, 2).toUpperCase(),
+    brandColor: '#10B981',
+    category: o.category,
+    title: o.title,
+    description: o.description,
+    code: o.code ?? 'NO-CODE',
+    discountType: o.discount_type ?? 'flat',
+    discountValue: o.discount_value ?? 0,
+    maxDiscount: o.max_discount,
+    minOrder: o.min_order ?? 0,
+    currency: 'INR',
+    paymentRequirement: null,
+    newUserOnly: false,
+    offerKind: 'platform',
+    productScope: 'all_products',
+    stackable: false,
+    workedCount: 0,
+    expiredCount: 0,
+    lastVerifiedAt: o.last_verified_at,
+    expiryDate: o.end_date,
+    source: 'community',
+    sourceLabel: 'Manually Verified',
+    sourceUrl: o.landing_url,
+    noCodeRequired: !o.code,
+    tags: ['Manually Verified'],
+    terms: o.terms,
+    verificationStatus: o.verification_status,
+    cashbackEligible: false,
+    cashbackRate: null,
+    status: 'active',
+  }),
+);
+
+describe('generateChatReply grounded assistant', () => {
+  it('returns live verified ixigo offers with real promo codes', () => {
+    const res = generateChatReply('Any ixigo flight or cab codes?', SAMPLE_LIVE_OFFERS, [], Date.parse('2026-12-31T12:00:00Z'));
+    assert.ok(res.offers.length > 0);
+    assert.ok(res.offers.every((o) => o.domain === 'ixigo.com'));
+    assert.ok(res.offers.some((o) => o.code === 'INSTANT' || o.code === 'RELAX'));
+    assert.ok(res.links.some((l) => l.href === '/store/ixigo.com'));
+  });
+
+  it('honestly reports when a store has zero live verified offers', () => {
+    const res = generateChatReply('swiggy promo code please', SAMPLE_LIVE_OFFERS, [], Date.parse('2026-12-31T12:00:00Z'));
+    assert.equal(res.offers.length, 0);
+    assert.match(res.reply, /don't have any/i);
+    assert.ok(res.links.some((l) => l.href === '/store/swiggy.com'));
+  });
+
+  it('filters no-code-needed offers cleanly', () => {
+    const res = generateChatReply('offers with no code needed', SAMPLE_LIVE_OFFERS, [], Date.parse('2026-12-31T12:00:00Z'));
+    assert.ok(res.offers.length >= 6);
+    assert.ok(res.offers.every((o) => o.noCodeRequired));
+  });
+
+  it('detects offers expiring within 7 days', () => {
+    const res = generateChatReply('offers expiring soon', SAMPLE_LIVE_OFFERS, [], Date.parse('2026-12-31T12:00:00Z'));
+    assert.ok(res.offers.some((o) => o.code === 'NEWYEAR' || o.code === 'WINTERFLY'));
+  });
+
+  it('explains cashback lifecycle and 6-hour verified sync policy', () => {
+    const cb = generateChatReply('how does cashback work?', SAMPLE_LIVE_OFFERS);
+    assert.match(cb.reply, /pending/i);
+    assert.match(cb.reply, /confirmed/i);
+
+    const tg = generateChatReply('do you scrape telegram channels?', SAMPLE_LIVE_OFFERS);
+    assert.match(tg.reply, /6 hours/i);
+    assert.match(tg.reply, /do \*\*not\*\* scrape/i);
+  });
+});

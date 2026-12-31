@@ -92,6 +92,19 @@ async function main() {
     console.log(`${ok ? 'OK  ' : 'FAIL'} ${g.method} ${g.path} -> ${res.status} (expected ${g.expected.join('/')})`);
   }
 
+  // Verify grounded Deal Assistant chatbot endpoint
+  const chatRes = await fetch(`${BASE_URL}/api/chat`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ message: 'ixigo flight or cab codes' }),
+  });
+  const chatJson = chatRes.ok ? await chatRes.json() : null;
+  const chatOk = chatRes.status === 200 && chatJson?.ok === true && Array.isArray(chatJson?.offers);
+  if (!chatOk) failures += 1;
+  console.log(
+    `${chatOk ? 'OK  ' : 'FAIL'} POST /api/chat -> ${chatRes.status} (offers returned: ${chatJson?.offers?.length ?? 0})`,
+  );
+
   if (failures > 0) {
     console.error(`\nSmoke check failed with ${failures} issue(s).`);
     process.exit(1);

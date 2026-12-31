@@ -89,13 +89,15 @@ async function ensureLegacyPurged(): Promise<void> {
         await batch.commit();
       }
 
-      // One-time import of officially verified merchant offers (never overwrites admin edits/deletes)
+      // One-time import of officially verified merchant offers (never overwrites admin edits/deletes or votes)
       const sentinelRef = db.collection(COLLECTIONS.syncRuns).doc(OFFICIAL_IMPORT_SENTINEL_ID);
       const sentinelSnap = await sentinelRef.get();
       if (!sentinelSnap.exists) {
         const nowIso = new Date().toISOString();
         const nowMs = Date.now();
+        const existingOfferIds = new Set(offersSnap.docs.map((d) => d.id));
         const activeOfficialOffers = OFFICIAL_VERIFIED_OFFERS.filter((offer) => {
+          if (existingOfferIds.has(offer.id)) return false;
           const expMs = new Date(`${offer.end_date}T23:59:59Z`).getTime();
           return !Number.isNaN(expMs) && expMs >= nowMs;
         });
@@ -118,7 +120,7 @@ async function ensureLegacyPurged(): Promise<void> {
           fetched_count: OFFICIAL_VERIFIED_OFFERS.length,
           upserted_count: activeOfficialOffers.length,
           deactivated_count: 0,
-          message: `One-time import of ${activeOfficialOffers.length} officially verified merchant offer(s) from ixigo.com, easemytrip.com, and in.bookmyshow.com (source URLs, 2027 expiry dates, terms; no fake cashback or votes).`,
+          message: `One-time import of ${activeOfficialOffers.length} new officially verified merchant offer(s) from ixigo.com, easemytrip.com, and in.bookmyshow.com (source URLs, 2027 expiry dates, terms; no fake cashback or votes).`,
         };
         batch.set(sentinelRef, auditRun);
         await batch.commit();
