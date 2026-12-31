@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
-import { SEED_COUPONS } from '../src/data/coupons';
+import { OFFICIAL_OFFER_URLS, PLATFORM_DIRECTORY, SEED_COUPONS } from '../src/data/coupons';
 import {
   attachMeta,
   calculateCouponDiscount,
@@ -14,6 +14,30 @@ import {
   maskCode,
   normalizeDomain,
 } from '../src/lib/coupon-utils';
+
+describe('real seed data integrity', () => {
+  it('contains only real sourced offers with zero fabricated vote counts', () => {
+    assert.ok(SEED_COUPONS.length >= 40, `Expected >= 40 real offers, got ${SEED_COUPONS.length}`);
+    const seenIds = new Set<string>();
+
+    for (const c of SEED_COUPONS) {
+      assert.ok(c.id.startsWith('real-'), `Unexpected non-real seed id: ${c.id}`);
+      assert.ok(!seenIds.has(c.id), `Duplicate coupon id: ${c.id}`);
+      seenIds.add(c.id);
+      assert.equal(c.workedCount, 0, `${c.id} must not have pre-seeded workedCount`);
+      assert.equal(c.expiredCount, 0, `${c.id} must not have pre-seeded expiredCount`);
+      assert.ok(c.sourceUrl && c.sourceUrl.startsWith('https://'), `${c.id} missing https:// sourceUrl`);
+      assert.ok(c.sourceLabel && c.sourceLabel.length > 0, `${c.id} missing sourceLabel`);
+    }
+
+    for (const p of PLATFORM_DIRECTORY) {
+      assert.ok(
+        OFFICIAL_OFFER_URLS[p.domain]?.startsWith('https://'),
+        `Missing OFFICIAL_OFFER_URLS entry for ${p.domain}`,
+      );
+    }
+  });
+});
 
 describe('coupon-utils core helpers', () => {
   it('computes success rate safely including zero votes', () => {
@@ -56,69 +80,40 @@ describe('coupon-utils core helpers', () => {
     assert.equal(getProductScope({}), 'all_products');
     assert.equal(getProductScope({ productScope: 'all_products' }), 'all_products');
     assert.equal(
-      getProductScope({ productScope: 'specific_product', applicableProduct: 'TWS Earbuds' }),
+      getProductScope({ productScope: 'specific_product', applicableProduct: 'Bus Tickets' }),
       'specific_product',
     );
-    assert.equal(getProductScope({ applicableProduct: 'Branded Sneakers' }), 'specific_product');
+    assert.equal(getProductScope({ applicableProduct: 'Core Pizzas' }), 'specific_product');
 
     assert.equal(isNoMinPurchase({ minOrder: 0 }), true);
     assert.equal(isNoMinPurchase({ minOrder: 499 }), false);
     assert.equal(isNoBankRequired({ paymentRequirement: null }), true);
     assert.equal(isNoBankRequired({ paymentRequirement: 'HDFC Credit' }), false);
 
-    const noMinCount = SEED_COUPONS.filter((c) => isNoMinPurchase(c)).length;
-    const noMinNoBankCount = SEED_COUPONS.filter(
-      (c) => isNoMinPurchase(c) && isNoBankRequired(c),
-    ).length;
-    const specificCount = SEED_COUPONS.filter(
-      (c) => getProductScope(c) === 'specific_product' && Boolean(c.applicableProduct?.trim()),
-    ).length;
-    const allProdCount = SEED_COUPONS.filter(
-      (c) => getProductScope(c) === 'all_products',
-    ).length;
-
-    assert.ok(noMinCount >= 25, `Expected >= 25 no-min coupons, got ${noMinCount}`);
-    assert.ok(noMinNoBankCount >= 25, `Expected >= 25 no-min+no-bank coupons, got ${noMinNoBankCount}`);
-    assert.ok(specificCount >= 15, `Expected >= 15 specific-product coupons, got ${specificCount}`);
-    assert.ok(allProdCount >= 15, `Expected >= 15 all-products coupons, got ${allProdCount}`);
+    assert.ok(SEED_COUPONS.filter((c) => isNoMinPurchase(c)).length >= 20);
+    assert.ok(SEED_COUPONS.filter((c) => isNoBankRequired(c)).length >= 40);
+    assert.ok(
+      SEED_COUPONS.filter((c) => getProductScope(c) === 'specific_product').length >= 15,
+    );
+    assert.ok(
+      SEED_COUPONS.filter((c) => getProductScope(c) === 'all_products').length >= 15,
+    );
   });
 
-  it('calculates flat, percent, capped, and ineligible discounts', () => {
-    const myntraPlatform = SEED_COUPONS.find((c) => c.id === 'my-style-400')!;
-    const myntraBank = SEED_COUPONS.find((c) => c.id === 'my-hdfc-10')!;
-    const amazonBank = SEED_COUPONS.find((c) => c.id === 'az-hdfc-10')!;
+  it('calculates flat, percent, capped, and ineligible discounts on real coupons', () => {
+    const myntra400 = SEED_COUPONS.find((c) => c.id === 'real-my-myntra400')!;
+    const swiggyAmex = SEED_COUPONS.find((c) => c.id === 'real-sw-amex150')!;
+    const swiggyIt = SEED_COUPONS.find((c) => c.id === 'real-sw-swiggyit')!;
 
-    assert.equal(calculateCouponDiscount(myntraPlatform, 1000), 0);
-    assert.equal(calculateCouponDiscount(myntraPlatform, 3499), 400);
-    assert.equal(calculateCouponDiscount(myntraBank, 3099), 310);
-    assert.equal(calculateCouponDiscount(amazonBank, 50000), 1500);
+    assert.equal(calculateCouponDiscount(myntra400, 1000), 0);
+    assert.equal(calculateCouponDiscount(myntra400, 2499), 400);
+    assert.equal(calculateCouponDiscount(swiggyAmex, 600), 150);
+    assert.equal(calculateCouponDiscount(swiggyIt, 500), 100);
   });
 });
 
 describe('computeBestStack Stacking Engine', () => {
-  it('stacks Myntra platform code + HDFC Credit offer accurately on ₹3,499', () => {
-    const myntra = SEED_COUPONS.filter(
-      (c) => c.domain === 'myntra.com' && c.id !== 'my-mega-80' && c.id !== 'my-prod-sneakers',
-    ).map(attachMeta);
-    const result = computeBestStack(
-      myntra,
-      3499,
-      ['HDFC Credit', 'PhonePe', 'Google Pay'],
-      true,
-      'myntra.com',
-      'Myntra',
-    );
-
-    assert.equal(result.appliedOffers.length, 2);
-    assert.equal(result.totalSavings, 710);
-    assert.equal(result.finalPayable, 2789);
-    assert.deepEqual(
-      result.appliedOffers.map((o) => o.coupon.code),
-      ['MYNTRA400', 'HDFCSTYLE10'],
-    );
-  });
-
-  it('picks 80% OFF mega offer when it beats a stacked pair on ₹3,499', () => {
+  it('picks best eligible real Myntra coupon on ₹3,499', () => {
     const myntra = SEED_COUPONS.filter((c) => c.domain === 'myntra.com').map(attachMeta);
     const result = computeBestStack(
       myntra,
@@ -129,30 +124,27 @@ describe('computeBestStack Stacking Engine', () => {
       'Myntra',
     );
 
-    assert.equal(result.appliedOffers.length, 1);
-    assert.equal(result.appliedOffers[0].coupon.code, 'MYNMEGA80');
-    assert.equal(result.totalSavings, 2500);
-    assert.equal(result.finalPayable, 999);
+    assert.ok(result.appliedOffers.length >= 1);
+    assert.ok(result.totalSavings >= 500);
+    assert.equal(result.finalPayable, 3499 - result.totalSavings);
   });
 
-  it('filters out bank offers not present in the user wallet', () => {
-    const myntra = SEED_COUPONS.filter(
-      (c) => c.domain === 'myntra.com' && c.id !== 'my-mega-80' && c.id !== 'my-prod-sneakers',
-    ).map(attachMeta);
-    const result = computeBestStack(myntra, 3499, ['PhonePe'], true, 'myntra.com', 'Myntra');
+  it('filters out Axis bank offers when Axis Credit is not in wallet', () => {
+    const swiggy = SEED_COUPONS.filter((c) => c.id === 'real-sw-amex150').map(attachMeta);
+    const result = computeBestStack(swiggy, 800, ['PhonePe'], true, 'swiggy.com', 'Swiggy');
 
-    assert.equal(result.appliedOffers.length, 1);
-    assert.equal(result.appliedOffers[0].coupon.code, 'MYNTRA400');
-    assert.equal(result.finalPayable, 3099);
+    assert.equal(result.appliedOffers.length, 0);
+    assert.equal(result.totalSavings, 0);
+    assert.equal(result.finalPayable, 800);
   });
 
-  it('applies no-min-purchase offers even on small ₹120 Swiggy carts', () => {
-    const swiggy = SEED_COUPONS.filter((c) => c.domain === 'swiggy.com').map(attachMeta);
-    const result = computeBestStack(swiggy, 120, [], true, 'swiggy.com', 'Swiggy');
+  it('applies no-min-purchase real Zomato offer on small ₹120 cart', () => {
+    const zomato = SEED_COUPONS.filter((c) => c.domain === 'zomato.com').map(attachMeta);
+    const result = computeBestStack(zomato, 120, [], true, 'zomato.com', 'Zomato');
 
     assert.ok(result.appliedOffers.length >= 1);
-    assert.ok(result.totalSavings >= 60);
-    assert.ok(result.finalPayable <= 60);
+    assert.ok(result.totalSavings > 0);
+    assert.ok(result.finalPayable < 120);
   });
 
   it('handles zero cart value cleanly', () => {

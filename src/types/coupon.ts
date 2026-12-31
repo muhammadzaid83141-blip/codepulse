@@ -67,6 +67,9 @@ export interface Coupon {
   lastVerifiedAt: string;
   expiryDate: string;
   source: CouponSource;
+  sourceLabel?: string;
+  sourceUrl?: string;
+  noCodeRequired?: boolean;
   tags: string[];
   autoApply?: boolean;
 }
@@ -113,6 +116,9 @@ export interface NewCouponPayload {
   offerKind?: OfferKind;
   productScope?: ProductScope;
   applicableProduct?: string;
+  sourceLabel?: string;
+  sourceUrl?: string;
+  noCodeRequired?: boolean;
   stackable?: boolean;
   stackingNote?: string;
   expiryDate: string;

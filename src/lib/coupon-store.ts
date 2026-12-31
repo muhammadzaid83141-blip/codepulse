@@ -30,6 +30,20 @@ async function ensureSeeded(): Promise<void> {
       const db = getAdminDb();
       const existingSnap = await db.collection(COUPONS_COLLECTION).select().get();
       const existingIds = new Set(existingSnap.docs.map((d) => d.id));
+
+      // Remove legacy synthetic MVP placeholder seed docs (keep real-*, comm-*, ing-*)
+      const staleIds = existingSnap.docs
+        .map((d) => d.id)
+        .filter((id) => !id.startsWith('real-') && !id.startsWith('comm-') && !id.startsWith('ing-'));
+
+      for (let i = 0; i < staleIds.length; i += 400) {
+        const delBatch = db.batch();
+        for (const id of staleIds.slice(i, i + 400)) {
+          delBatch.delete(db.collection(COUPONS_COLLECTION).doc(id));
+        }
+        await delBatch.commit();
+      }
+
       const missing = SEED_COUPONS.filter((c) => !existingIds.has(c.id));
       if (missing.length === 0) return;
 

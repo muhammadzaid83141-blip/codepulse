@@ -7,6 +7,7 @@ import {
   Clock,
   Copy,
   CreditCard,
+  ExternalLink,
   Eye,
   EyeOff,
   Flame,
@@ -91,13 +92,15 @@ export function CouponCard({
     cartValue && cartValue > 0 ? calculateCouponDiscount(coupon, cartValue) : null;
 
   const deepLink = `https://codepulse-deals.cloud.run/store/${encodeURIComponent(coupon.domain)}?code=${encodeURIComponent(coupon.code)}`;
-  const shareText = `🔥 ${coupon.platform}: ${coupon.title}\nCode: ${coupon.code}${
+  const shareText = `🔥 ${coupon.platform}: ${coupon.title}\n${
+    coupon.noCodeRequired ? 'Offer: No code needed (auto/clipped on official page)' : `Code: ${coupon.code}`
+  }${
     isSpecificProduct && coupon.applicableProduct
       ? ` • Only: ${coupon.applicableProduct}`
       : ' • All Products'
   }${noMinPurchase ? ' • No Min Purchase' : ` (Min ${formatINR(coupon.minOrder)})`}${
     coupon.paymentRequirement ? ` • ${coupon.paymentRequirement}` : ' • No Card/Bank Needed'
-  }\n${deepLink}`;
+  }\n${coupon.sourceUrl || deepLink}`;
 
   const handleCopyDeepLink = async () => {
     try {
@@ -223,10 +226,14 @@ export function CouponCard({
                   <Users className="w-2.5 h-2.5" />
                   Community
                 </span>
-              ) : (
+              ) : coupon.totalVotes >= 3 && (coupon.successRate ?? 0) >= 70 ? (
                 <span className="inline-flex items-center gap-1 text-[10px] font-medium px-2 py-0.5 rounded-full bg-emerald-500/12 text-emerald-700 dark:text-emerald-400 border border-emerald-500/25">
                   <ShieldCheck className="w-2.5 h-2.5" />
-                  Verified
+                  User Verified
+                </span>
+              ) : (
+                <span className="inline-flex items-center gap-1 text-[10px] font-medium px-2 py-0.5 rounded-full bg-sky-500/12 text-sky-700 dark:text-sky-300 border border-sky-500/25 max-w-[130px] truncate">
+                  {coupon.sourceLabel || 'Public Source'}
                 </span>
               )}
               {coupon.stackable && (
@@ -424,51 +431,70 @@ export function CouponCard({
 
       {/* Bottom Code Bar + Live Verification Meter */}
       <div className="space-y-3 pt-1">
-        {/* Masked / Revealable Code + Copy Morph */}
-        <div className="flex items-stretch gap-2">
-          <button
-            type="button"
-            onClick={() => setRevealed((prev) => !prev)}
-            className="flex-1 min-w-0 flex items-center justify-between gap-2 px-3 py-2 rounded-xl border border-dashed border-[var(--surface-border-strong)] bg-[var(--surface-elevated)] hover:border-emerald-500/50 transition-colors cursor-pointer"
-            title={revealed ? 'Hide code' : 'Reveal code'}
-          >
-            <code className="font-mono text-xs sm:text-sm font-semibold tracking-wider text-[var(--text-primary)] truncate">
-              {revealed ? coupon.code : maskCode(coupon.code)}
-            </code>
-            <span className="text-[var(--text-muted)] shrink-0">
-              {revealed ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
-            </span>
-          </button>
+        {/* Masked / Revealable Code + Copy Morph (or Direct Official Offer for no-code deals) */}
+        {coupon.noCodeRequired ? (
+          <div className="flex items-stretch gap-2">
+            <div className="flex-1 min-w-0 flex items-center justify-between gap-2 px-3 py-2 rounded-xl border border-dashed border-sky-500/35 bg-sky-500/8">
+              <span className="text-xs font-medium text-sky-700 dark:text-sky-300 truncate">
+                No code needed · Auto / clipped offer
+              </span>
+            </div>
+            <a
+              href={coupon.sourceUrl || `https://${coupon.domain}`}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 shrink-0 bg-emerald-500 text-zinc-950 hover:bg-emerald-400 transition-colors min-w-[116px]"
+            >
+              Open Offer
+              <ExternalLink className="w-3.5 h-3.5" />
+            </a>
+          </div>
+        ) : (
+          <div className="flex items-stretch gap-2">
+            <button
+              type="button"
+              onClick={() => setRevealed((prev) => !prev)}
+              className="flex-1 min-w-0 flex items-center justify-between gap-2 px-3 py-2 rounded-xl border border-dashed border-[var(--surface-border-strong)] bg-[var(--surface-elevated)] hover:border-emerald-500/50 transition-colors cursor-pointer"
+              title={revealed ? 'Hide code' : 'Reveal code'}
+            >
+              <code className="font-mono text-xs sm:text-sm font-semibold tracking-wider text-[var(--text-primary)] truncate">
+                {revealed ? coupon.code : maskCode(coupon.code)}
+              </code>
+              <span className="text-[var(--text-muted)] shrink-0">
+                {revealed ? <EyeOff className="w-3.5 h-3.5" /> : <Eye className="w-3.5 h-3.5" />}
+              </span>
+            </button>
 
-          <button
-            type="button"
-            onClick={handleCopy}
-            className={`px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 shrink-0 transition-all duration-200 cursor-pointer min-w-[108px] ${
-              copied
-                ? 'bg-emerald-500 text-zinc-950 animate-pulse-emerald'
-                : 'bg-zinc-900 dark:bg-zinc-100 text-zinc-50 dark:text-zinc-950 hover:bg-emerald-500 dark:hover:bg-emerald-400 hover:text-zinc-950'
-            }`}
-          >
-            {copied ? (
-              <>
-                <Check className="w-3.5 h-3.5 stroke-[2.75]" />
-                Copied!
-              </>
-            ) : (
-              <>
-                <Copy className="w-3.5 h-3.5" />
-                Copy Code
-              </>
-            )}
-          </button>
-        </div>
+            <button
+              type="button"
+              onClick={handleCopy}
+              className={`px-3.5 py-2 rounded-xl text-xs font-semibold flex items-center justify-center gap-1.5 shrink-0 transition-all duration-200 cursor-pointer min-w-[108px] ${
+                copied
+                  ? 'bg-emerald-500 text-zinc-950 animate-pulse-emerald'
+                  : 'bg-zinc-900 dark:bg-zinc-100 text-zinc-50 dark:text-zinc-950 hover:bg-emerald-500 dark:hover:bg-emerald-400 hover:text-zinc-950'
+              }`}
+            >
+              {copied ? (
+                <>
+                  <Check className="w-3.5 h-3.5 stroke-[2.75]" />
+                  Copied!
+                </>
+              ) : (
+                <>
+                  <Copy className="w-3.5 h-3.5" />
+                  Copy Code
+                </>
+              )}
+            </button>
+          </div>
+        )}
 
         {/* Live Verification Meter */}
         <div className="pt-2.5 border-t border-[var(--surface-border)] space-y-2">
           <div className="flex items-center justify-between gap-2 text-[11px]">
             <div className="flex items-center gap-1.5 min-w-0">
               <span className={`font-mono font-semibold tabular-nums ${scoreTextColor}`}>
-                {isNeutral ? 'Unverified yet' : `${successRate}% worked today`}
+                {isNeutral ? 'No user votes yet' : `${successRate}% worked`}
               </span>
               {!isNeutral && (
                 <span className="text-[var(--text-muted)] tabular-nums">
@@ -476,10 +502,24 @@ export function CouponCard({
                 </span>
               )}
             </div>
-            <span className="inline-flex items-center gap-1 text-[var(--text-muted)] shrink-0">
-              <Clock className="w-3 h-3" />
-              {verifiedLabel}
-            </span>
+            <div className="flex items-center gap-2 shrink-0">
+              {coupon.sourceUrl && !coupon.noCodeRequired && (
+                <a
+                  href={coupon.sourceUrl}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="inline-flex items-center gap-0.5 text-sky-600 dark:text-sky-400 hover:underline font-medium"
+                  title="Check offer source / terms"
+                >
+                  Source
+                  <ExternalLink className="w-2.5 h-2.5" />
+                </a>
+              )}
+              <span className="inline-flex items-center gap-1 text-[var(--text-muted)]">
+                <Clock className="w-3 h-3" />
+                {verifiedLabel}
+              </span>
+            </div>
           </div>
 
           <div className="flex items-center gap-2.5">

@@ -6,6 +6,7 @@ import {
   ArrowLeft,
   ArrowRight,
   CreditCard,
+  ExternalLink,
   Layers,
   ShieldCheck,
   TrendingDown,
@@ -13,7 +14,7 @@ import {
 import { Suspense, useMemo, useState } from 'react';
 import { useApp } from '@/components/AppProvider';
 import { CouponCard } from '@/components/CouponCard';
-import { PLATFORM_DIRECTORY } from '@/data/coupons';
+import { OFFICIAL_OFFER_URLS, PLATFORM_DIRECTORY } from '@/data/coupons';
 import {
   computeBestStack,
   formatINR,
@@ -97,6 +98,7 @@ function StoreDetailContent() {
   const storeName = platformMeta?.platform ?? storeCoupons[0]?.platform ?? domain;
   const initials = platformMeta?.brandInitials ?? storeCoupons[0]?.brandInitials ?? domain.slice(0, 2).toUpperCase();
   const color = platformMeta?.brandColor ?? storeCoupons[0]?.brandColor ?? '#10B981';
+  const officialOfferUrl = OFFICIAL_OFFER_URLS[domain] ?? `https://${domain}`;
 
   return (
     <div className="space-y-6">
@@ -105,13 +107,24 @@ function StoreDetailContent() {
           <ArrowLeft className="w-3.5 h-3.5" />
           Back to all offers
         </Link>
-        <Link
-          href={`/analyze?url=${encodeURIComponent(`https://${domain}`)}`}
-          className="inline-flex items-center gap-1 font-medium text-emerald-600 dark:text-emerald-400 hover:underline"
-        >
-          Open full Stacking Engine
-          <ArrowRight className="w-3.5 h-3.5" />
-        </Link>
+        <div className="flex items-center gap-4">
+          <a
+            href={officialOfferUrl}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="inline-flex items-center gap-1 font-medium text-sky-600 dark:text-sky-400 hover:underline"
+          >
+            Official Offers Page
+            <ExternalLink className="w-3.5 h-3.5" />
+          </a>
+          <Link
+            href={`/analyze?url=${encodeURIComponent(`https://${domain}`)}`}
+            className="inline-flex items-center gap-1 font-medium text-emerald-600 dark:text-emerald-400 hover:underline"
+          >
+            Open Stacking Engine
+            <ArrowRight className="w-3.5 h-3.5" />
+          </Link>
+        </div>
       </div>
 
       {/* Store Header */}
@@ -268,19 +281,30 @@ function StoreDetailContent() {
           </section>
         )
       ) : (
-        <section className="card-surface rounded-2xl p-10 text-center space-y-3">
+        <section className="card-surface rounded-2xl p-10 text-center space-y-4">
           <h2 className="text-base font-semibold text-[var(--text-primary)]">
-            No codes listed for {domain} yet
+            No public typed promo codes listed for {storeName} right now
           </h2>
-          <p className="text-xs text-[var(--text-secondary)]">
-            Found a working offer for this store? Contribute it to the community feed.
+          <p className="text-xs text-[var(--text-secondary)] max-w-md mx-auto">
+            Many Indian stores issue account-specific or auto-applied offers directly inside their app/offers page instead of public codes. Check {storeName}&apos;s official offers page, or share a real working code you found.
           </p>
-          <Link
-            href="/submit"
-            className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold bg-emerald-500 text-zinc-950 hover:bg-emerald-400"
-          >
-            Submit a Code for {domain}
-          </Link>
+          <div className="flex items-center justify-center gap-3 flex-wrap">
+            <a
+              href={officialOfferUrl}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-semibold bg-emerald-500 text-zinc-950 hover:bg-emerald-400"
+            >
+              Open {storeName} Official Offers
+              <ExternalLink className="w-3.5 h-3.5" />
+            </a>
+            <Link
+              href="/submit"
+              className="inline-flex items-center gap-1.5 px-4 py-2 rounded-xl text-xs font-medium bg-[var(--surface-elevated)] border border-[var(--surface-border)] text-[var(--text-primary)]"
+            >
+              Submit a Working Code
+            </Link>
+          </div>
         </section>
       )}
     </div>

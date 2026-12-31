@@ -73,9 +73,14 @@ export default function HomePage() {
     [coupons, wallet],
   );
 
+  const totalUserVotes = useMemo(
+    () => coupons.reduce((acc, c) => acc + c.totalVotes, 0),
+    [coupons],
+  );
+
   const avgSuccessRate = useMemo(() => {
     const rated = coupons.filter((c) => c.successRate !== null);
-    if (rated.length === 0) return 0;
+    if (rated.length === 0) return null;
     const sum = rated.reduce((acc, c) => acc + (c.successRate ?? 0), 0);
     return Math.round(sum / rated.length);
   }, [coupons]);
@@ -181,20 +186,22 @@ export default function HomePage() {
         <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
           <div className="space-y-1.5">
             <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-[var(--text-primary)]">
-              Verified codes, filtered by your wallet.
+              Real public codes, filtered by your wallet.
             </h1>
             <p className="text-sm text-[var(--text-secondary)] max-w-2xl">
-              Live community success rates, explicit minimum cart rules, and stackable bank/UPI offers across {PLATFORM_DIRECTORY.length} major platforms.
+              Sourced from official merchant offer pages & active trackers (checked Dec 31, 2026) with zero fake codes and zero pre-seeded votes. Click <strong className="font-medium text-[var(--text-primary)]">Source ↗</strong> on any card to check live eligibility.
             </p>
           </div>
 
           <div className="flex items-center gap-4 text-xs shrink-0 flex-wrap">
             <div className="px-3 py-2 rounded-xl card-surface flex items-center gap-2">
-              <span className="w-2 h-2 rounded-full bg-emerald-500" />
+              <span className={`w-2 h-2 rounded-full ${avgSuccessRate !== null ? 'bg-emerald-500' : 'bg-sky-500'}`} />
               <span className="font-mono font-semibold text-[var(--text-primary)] tabular-nums">
-                {avgSuccessRate}%
+                {avgSuccessRate !== null ? `${avgSuccessRate}%` : `${totalUserVotes}`}
               </span>
-              <span className="text-[var(--text-muted)]">avg success</span>
+              <span className="text-[var(--text-muted)]">
+                {avgSuccessRate !== null ? 'user success' : 'user votes yet'}
+              </span>
             </div>
             <div className="px-3 py-2 rounded-xl card-surface flex items-center gap-2">
               <span className="font-mono font-semibold text-emerald-600 dark:text-emerald-400 tabular-nums">
