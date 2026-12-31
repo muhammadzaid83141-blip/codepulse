@@ -177,6 +177,7 @@ export const PLATFORM_DIRECTORY: PlatformDirectoryEntry[] = [
   { platform: 'IGP', domain: 'igp.com', brandInitials: 'IG', brandColor: '#DC2626', category: 'Shopping', aliases: ['igp', 'indiangiftsportal', 'igp.com'] },
   { platform: 'AbhiBus', domain: 'abhibus.com', brandInitials: 'AB', brandColor: '#DC2626', category: 'Travel', aliases: ['abhibus', 'abhi bus', 'abhibus.com'] },
   { platform: 'Yatra', domain: 'yatra.com', brandInitials: 'YT', brandColor: '#E11D48', category: 'Travel', aliases: ['yatra', 'yatra.com'] },
+  { platform: 'Winni', domain: 'winni.in', brandInitials: 'WN', brandColor: '#EC4899', category: 'Shopping', aliases: ['winni', 'winni.in'] },
 ];
 
 export const OFFICIAL_OFFER_URLS: Record<string, string> = {
@@ -227,6 +228,7 @@ export const OFFICIAL_OFFER_URLS: Record<string, string> = {
   'igp.com': 'https://www.igp.com/offers-coupons-deals',
   'abhibus.com': 'https://www.abhibus.com/bus-offers',
   'yatra.com': 'https://www.yatra.com/offer/dom/listing/domestic-flight-deals',
+  'winni.in': 'https://www.winni.in/offers',
 };
 
 /**

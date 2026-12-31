@@ -48,7 +48,7 @@ describe('generateChatReply grounded assistant', () => {
     const res = generateChatReply('Any ixigo flight or cab codes?', SAMPLE_LIVE_OFFERS, [], Date.parse('2026-12-31T12:00:00Z'));
     assert.ok(res.offers.length > 0);
     assert.ok(res.offers.every((o) => o.domain === 'ixigo.com'));
-    assert.match(res.reply, /Found \*\*8 verified offer\(s\)\*\* for \*\*ixigo\*\*/);
+    assert.match(res.reply, /Found \*\*9 verified offer\(s\)\*\* for \*\*ixigo\*\*/);
     assert.ok(res.offers.some((o) => o.code === 'INSTANT' || o.code === 'RELAX'));
     assert.ok(res.links.some((l) => l.href === '/store/ixigo.com'));
   });
@@ -109,5 +109,10 @@ describe('generateChatReply grounded assistant', () => {
     assert.equal(yt.offers.length, 3);
     assert.ok(yt.offers.every((o) => o.domain === 'yatra.com'));
     assert.match(yt.reply, /Found \*\*3 verified offer\(s\)\*\* for \*\*Yatra\*\*/);
+
+    const wn = generateChatReply('winni cake coupon code', SAMPLE_LIVE_OFFERS, [], now);
+    assert.equal(wn.offers.length, 6);
+    assert.ok(wn.offers.every((o) => o.domain === 'winni.in'));
+    assert.match(wn.reply, /Found \*\*9 verified offer\(s\)\*\* for \*\*Winni\*\*/);
   });
 });
