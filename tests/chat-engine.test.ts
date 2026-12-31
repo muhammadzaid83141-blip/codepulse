@@ -195,4 +195,33 @@ describe('generateChatReply grounded assistant', () => {
     assert.ok(gi.offers.every((o) => o.domain === 'goibibo.com'));
     assert.match(gi.reply, /Found \*\*12 verified offer\(s\)\*\* for \*\*Goibibo\*\*/);
   });
+
+  it('retrieves Epic Games Store, BOX8, MOJO Pizza, Surfshark, and BigRock with exact counts', () => {
+    const now = Date.parse('2026-12-31T12:00:00Z');
+    const eg = generateChatReply('epic games holiday sale', SAMPLE_LIVE_OFFERS, [], now);
+    assert.equal(eg.offers.length, 4);
+    assert.ok(eg.offers.every((o) => o.domain === 'store.epicgames.com'));
+    assert.match(eg.reply, /Found \*\*4 verified offer\(s\)\*\* for \*\*Epic Games Store\*\*/);
+
+    const b8 = generateChatReply('box8 coupon code', SAMPLE_LIVE_OFFERS, [], now);
+    assert.equal(b8.offers.length, 1);
+    assert.equal(b8.offers[0].domain, 'box8.in');
+    assert.equal(b8.offers[0].code, 'FREETREAT');
+    assert.match(b8.reply, /Found \*\*1 verified offer\(s\)\*\* for \*\*BOX8\*\*/);
+
+    const mp = generateChatReply('mojo pizza offers', SAMPLE_LIVE_OFFERS, [], now);
+    assert.equal(mp.offers.length, 2);
+    assert.ok(mp.offers.every((o) => o.domain === 'mojopizza.in'));
+    assert.match(mp.reply, /Found \*\*2 verified offer\(s\)\*\* for \*\*MOJO Pizza\*\*/);
+
+    const ss = generateChatReply('surfshark vpn deal', SAMPLE_LIVE_OFFERS, [], now);
+    assert.equal(ss.offers.length, 1);
+    assert.equal(ss.offers[0].domain, 'surfshark.com');
+    assert.match(ss.reply, /Found \*\*1 verified offer\(s\)\*\* for \*\*Surfshark\*\*/);
+
+    const br = generateChatReply('bigrock domain offers', SAMPLE_LIVE_OFFERS, [], now);
+    assert.equal(br.offers.length, 5);
+    assert.ok(br.offers.every((o) => o.domain === 'bigrock.in'));
+    assert.match(br.reply, /Found \*\*5 verified offer\(s\)\*\* for \*\*BigRock\*\*/);
+  });
 });

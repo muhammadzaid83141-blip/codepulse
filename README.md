@@ -29,8 +29,8 @@ Copy `.env.example` to `.env` and fill in your credentials (never commit `.env` 
 - `ADMITAD_API_KEY`, `ADMITAD_PUBLISHER_ID`
 - `NEXT_PUBLIC_APP_URL`, `CODEPULSE_ADMIN_EMAIL`, `CODEPULSE_INGEST_KEY`, `CASHBACK_SHARE_RATIO`
 
-## Key Features (`v2.13.0`)
-- **153 live verified, 2027-valid offers** (`117` promo codes + `36` no-code-needed bank/sale offers) across **23 stores in all 8 categories**: **Travel** (`64` — incl. Goibibo), **Shopping** (`40`), **Fashion** (`14`), **Quick Commerce** (`12`), **Entertainment** (`11`), **Food** (`5` — EatClub, Faasos), **Tech & SaaS** (`4` — Hostinger India, Adobe), and **Gaming** (`3` — Steam) — imported once via `sync_runs/official_verified_20261231_v10` with exact official source URLs, expiry dates, and terms.
+## Key Features (`v2.14.0`)
+- **166 live verified, 2027-valid offers** (`119` promo codes + `47` no-code-needed bank/sale offers) across **28 stores in all 8 categories**: **Travel** (`64` — incl. Goibibo), **Shopping** (`40`), **Fashion** (`14`), **Quick Commerce** (`12`), **Entertainment** (`11`), **Tech & SaaS** (`10` — Hostinger India, Adobe, Surfshark, BigRock), **Food** (`8` — EatClub, Faasos, BOX8, MOJO Pizza), and **Gaming** (`7` — Steam, Epic Games Store) — imported once via `sync_runs/official_verified_20261231_v11` with exact official source URLs, expiry dates, and terms.
 - **Grounded Deal Assistant Chatbot** (`POST /api/chat` + floating drawer) — answers questions strictly from live Firestore offers with one-click copy, expiring-soon lookup, cashback FAQ, and honest zero-offer fallbacks.
 - **6-Hour Sync & Freshness Monitor** (`.github/workflows/freshness-monitor.yml`, `0 */6 * * *`) — triggers authorized Cuelinks & Admitad syncs when `CODEPULSE_INGEST_KEY` is set, verifies `POST /api/chat`, and reports expiring-soon counts.
 - **Bulk Paste Importer** inside `/admin` → **Manual Add** — paste deal lines from Telegram channels or sites you personally test, preview parsed codes/discounts, and save with required Source + Expiry Date + Terms.
