@@ -29,8 +29,8 @@ Copy `.env.example` to `.env` and fill in your credentials (never commit `.env` 
 - `ADMITAD_API_KEY`, `ADMITAD_PUBLISHER_ID`
 - `NEXT_PUBLIC_APP_URL`, `CODEPULSE_ADMIN_EMAIL`, `CODEPULSE_INGEST_KEY`, `CASHBACK_SHARE_RATIO`
 
-## Key Features (`v2.6.0`)
-- **52 live verified, 2027-valid offers** (`43` promo codes + `9` no-code-needed bank card offers) across **Ferns N Petals**, **IGP**, **ixigo**, **EaseMyTrip**, and **BookMyShow** — imported once via `sync_runs/official_verified_20261231_v3` with exact official source URLs, expiry dates, and terms.
+## Key Features (`v2.7.0`)
+- **64 live verified, 2027-valid offers** (`55` promo codes + `9` no-code-needed bank card offers) across **Ferns N Petals**, **IGP**, **ixigo**, **EaseMyTrip**, **BookMyShow**, **AbhiBus**, **Cleartrip**, and **Yatra** — imported once via `sync_runs/official_verified_20261231_v4` with exact official source URLs, expiry dates, and terms.
 - **Grounded Deal Assistant Chatbot** (`POST /api/chat` + floating drawer) — answers questions strictly from live Firestore offers with one-click copy, expiring-soon lookup, cashback FAQ, and honest zero-offer fallbacks.
 - **6-Hour Sync & Freshness Monitor** (`.github/workflows/freshness-monitor.yml`, `0 */6 * * *`) — triggers authorized Cuelinks & Admitad syncs when `CODEPULSE_INGEST_KEY` is set, verifies `POST /api/chat`, and reports expiring-soon counts.
 - **Bulk Paste Importer** inside `/admin` → **Manual Add** — paste deal lines from Telegram channels or sites you personally test, preview parsed codes/discounts, and save with required Source + Expiry Date + Terms.

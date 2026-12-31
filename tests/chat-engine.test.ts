@@ -92,4 +92,22 @@ describe('generateChatReply grounded assistant', () => {
     assert.ok(igp.offers.every((o) => o.domain === 'igp.com'));
     assert.match(igp.reply, /Found \*\*8 verified offer\(s\)\*\* for \*\*IGP\*\*/);
   });
+
+  it('retrieves AbhiBus, Cleartrip, and Yatra verified promo codes with exact counts', () => {
+    const now = Date.parse('2026-12-31T12:00:00Z');
+    const abhi = generateChatReply('best abhibus bus ticket codes', SAMPLE_LIVE_OFFERS, [], now);
+    assert.ok(abhi.offers.length === 6);
+    assert.ok(abhi.offers.every((o) => o.domain === 'abhibus.com'));
+    assert.match(abhi.reply, /Found \*\*6 verified offer\(s\)\*\* for \*\*AbhiBus\*\*/);
+
+    const ct = generateChatReply('cleartrip flight or train promo', SAMPLE_LIVE_OFFERS, [], now);
+    assert.equal(ct.offers.length, 3);
+    assert.ok(ct.offers.every((o) => o.domain === 'cleartrip.com'));
+    assert.match(ct.reply, /Found \*\*3 verified offer\(s\)\*\* for \*\*Cleartrip\*\*/);
+
+    const yt = generateChatReply('yatra winter flight offer', SAMPLE_LIVE_OFFERS, [], now);
+    assert.equal(yt.offers.length, 3);
+    assert.ok(yt.offers.every((o) => o.domain === 'yatra.com'));
+    assert.match(yt.reply, /Found \*\*3 verified offer\(s\)\*\* for \*\*Yatra\*\*/);
+  });
 });

@@ -175,6 +175,8 @@ export const PLATFORM_DIRECTORY: PlatformDirectoryEntry[] = [
   { platform: 'EaseMyTrip', domain: 'easemytrip.com', brandInitials: 'ET', brandColor: '#2563EB', category: 'Travel', aliases: ['easemytrip', 'emt', 'easemytrip.com'] },
   { platform: 'Ferns N Petals', domain: 'fnp.com', brandInitials: 'FP', brandColor: '#65A30D', category: 'Shopping', aliases: ['fnp', 'ferns n petals', 'fernsnpetals', 'fnp.com'] },
   { platform: 'IGP', domain: 'igp.com', brandInitials: 'IG', brandColor: '#DC2626', category: 'Shopping', aliases: ['igp', 'indiangiftsportal', 'igp.com'] },
+  { platform: 'AbhiBus', domain: 'abhibus.com', brandInitials: 'AB', brandColor: '#DC2626', category: 'Travel', aliases: ['abhibus', 'abhi bus', 'abhibus.com'] },
+  { platform: 'Yatra', domain: 'yatra.com', brandInitials: 'YT', brandColor: '#E11D48', category: 'Travel', aliases: ['yatra', 'yatra.com'] },
 ];
 
 export const OFFICIAL_OFFER_URLS: Record<string, string> = {
@@ -223,6 +225,8 @@ export const OFFICIAL_OFFER_URLS: Record<string, string> = {
   'easemytrip.com': 'https://www.easemytrip.com/offers/',
   'fnp.com': 'https://www.fnp.com/offers/coupons-and-deals',
   'igp.com': 'https://www.igp.com/offers-coupons-deals',
+  'abhibus.com': 'https://www.abhibus.com/bus-offers',
+  'yatra.com': 'https://www.yatra.com/offer/dom/listing/domestic-flight-deals',
 };
 
 /**

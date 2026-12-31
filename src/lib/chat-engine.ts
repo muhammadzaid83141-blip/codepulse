@@ -213,7 +213,7 @@ export function generateChatReply(
         { label: 'Submit a Verified Code', href: '/submit' },
         {
           label: 'Download Chrome Extension',
-          href: 'https://github.com/muhammadzaid83141-blip/codepulse/raw/v2.6.0/extension.zip',
+          href: 'https://github.com/muhammadzaid83141-blip/codepulse/raw/v2.7.0/extension.zip',
           external: true,
         },
       ],
