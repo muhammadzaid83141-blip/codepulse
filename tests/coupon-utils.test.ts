@@ -2,6 +2,10 @@ import assert from 'node:assert/strict';
 import { describe, it } from 'node:test';
 import { OFFICIAL_OFFER_URLS, PLATFORM_DIRECTORY, SEED_COUPONS } from '../src/data/coupons';
 import {
+  OFFICIAL_VERIFIED_OFFERS,
+  OFFICIAL_VERIFIED_STORES,
+} from '../src/data/official-merchant-offers';
+import {
   appendSubIdToUrl,
   computeUserCashback,
   generateSubId,
@@ -35,6 +39,29 @@ describe('zero fake/copied seed codes invariant', () => {
         OFFICIAL_OFFER_URLS[p.domain]?.startsWith('https://'),
         `Missing OFFICIAL_OFFER_URLS entry for ${p.domain}`,
       );
+    }
+  });
+
+  it('keeps OFFICIAL_VERIFIED_OFFERS strictly source-cited with zero fake cashback or votes', () => {
+    assert.ok(OFFICIAL_VERIFIED_STORES.length >= 1);
+    assert.ok(OFFICIAL_VERIFIED_OFFERS.length >= 1);
+    const ids = new Set<string>();
+    const forbidden = /grabon|cashkaro|coupondunia|couponzguru|desidime|paisawapas/i;
+
+    for (const offer of OFFICIAL_VERIFIED_OFFERS) {
+      assert.ok(offer.id.startsWith('manual_official_'), `Invalid id prefix: ${offer.id}`);
+      assert.ok(!ids.has(offer.id), `Duplicate id: ${offer.id}`);
+      ids.add(offer.id);
+      assert.equal(offer.source, 'manual');
+      assert.equal(offer.verification_status, 'manually_verified');
+      assert.equal(offer.cashback_eligible, false);
+      assert.equal(offer.cashback_rate, null);
+      assert.equal(offer.worked_count, 0);
+      assert.equal(offer.expired_count, 0);
+      assert.ok(offer.landing_url.startsWith('https://'));
+      assert.ok(!forbidden.test(offer.landing_url), `Forbidden source URL: ${offer.landing_url}`);
+      assert.match(offer.end_date, /^\d{4}-\d{2}-\d{2}$/);
+      assert.ok(offer.terms.trim().length > 20);
     }
   });
 });

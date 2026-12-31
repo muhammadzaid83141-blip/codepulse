@@ -172,6 +172,7 @@ export const PLATFORM_DIRECTORY: PlatformDirectoryEntry[] = [
   { platform: 'ZEE5', domain: 'zee5.com', brandInitials: 'Z5', brandColor: '#4338CA', category: 'Entertainment', aliases: ['zee5', 'zee5.com'] },
   { platform: 'redBus', domain: 'redbus.in', brandInitials: 'RB', brandColor: '#DC2626', category: 'Travel', aliases: ['redbus', 'redbus.in'] },
   { platform: 'ixigo', domain: 'ixigo.com', brandInitials: 'IX', brandColor: '#EA580C', category: 'Travel', aliases: ['ixigo', 'ixigo.com'] },
+  { platform: 'EaseMyTrip', domain: 'easemytrip.com', brandInitials: 'ET', brandColor: '#2563EB', category: 'Travel', aliases: ['easemytrip', 'emt', 'easemytrip.com'] },
 ];
 
 export const OFFICIAL_OFFER_URLS: Record<string, string> = {
@@ -217,6 +218,7 @@ export const OFFICIAL_OFFER_URLS: Record<string, string> = {
   'zee5.com': 'https://www.zee5.com/',
   'redbus.in': 'https://www.redbus.in/offers',
   'ixigo.com': 'https://www.ixigo.com/offers',
+  'easemytrip.com': 'https://www.easemytrip.com/offers/',
 };
 
 /**

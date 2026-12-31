@@ -1,4 +1,9 @@
 import { PLATFORM_DIRECTORY } from '@/data/coupons';
+import {
+  OFFICIAL_IMPORT_SENTINEL_ID,
+  OFFICIAL_VERIFIED_OFFERS,
+  OFFICIAL_VERIFIED_STORES,
+} from '@/data/official-merchant-offers';
 import { COLLECTIONS, recordFeedbackReport } from '@/lib/affiliate/sync';
 import {
   attachMeta,
@@ -8,7 +13,7 @@ import {
   normalizeDomain,
 } from '@/lib/coupon-utils';
 import { getAdminDb } from '@/lib/firebase-admin';
-import type { OfferRecord } from '@/types/affiliate';
+import type { OfferRecord, SyncRunRecord } from '@/types/affiliate';
 import type {
   Coupon,
   CouponWithMeta,
@@ -45,6 +50,10 @@ function deriveInitials(name: string): string {
  * Deletes ALL legacy fake / copied / competitor-scraped docs from the old `coupons`
  * collection so zero fake codes remain anywhere in Firestore. Never touches
  * `transactions`, `clicks`, `wallet_ledger`, or `cashback_claims`.
+ *
+ * Also performs a ONE-TIME idempotent import of officially verified, source-linked,
+ * non-expired merchant offers (`manual_official_*`), guarded by
+ * `sync_runs/official_verified_20261231` so admins can edit/delete them freely.
  */
 async function ensureLegacyPurged(): Promise<void> {
   if (!globalThis.__codepulsePurgePromise) {
@@ -77,6 +86,41 @@ async function ensureLegacyPurged(): Promise<void> {
         for (const id of invalidOfferIds.slice(i, i + 400)) {
           batch.delete(db.collection(COLLECTIONS.offers).doc(id));
         }
+        await batch.commit();
+      }
+
+      // One-time import of officially verified merchant offers (never overwrites admin edits/deletes)
+      const sentinelRef = db.collection(COLLECTIONS.syncRuns).doc(OFFICIAL_IMPORT_SENTINEL_ID);
+      const sentinelSnap = await sentinelRef.get();
+      if (!sentinelSnap.exists) {
+        const nowIso = new Date().toISOString();
+        const nowMs = Date.now();
+        const activeOfficialOffers = OFFICIAL_VERIFIED_OFFERS.filter((offer) => {
+          const expMs = new Date(`${offer.end_date}T23:59:59Z`).getTime();
+          return !Number.isNaN(expMs) && expMs >= nowMs;
+        });
+
+        const batch = db.batch();
+        for (const store of OFFICIAL_VERIFIED_STORES) {
+          batch.set(db.collection(COLLECTIONS.stores).doc(store.id), stripUndefined(store), {
+            merge: true,
+          });
+        }
+        for (const offer of activeOfficialOffers) {
+          batch.set(db.collection(COLLECTIONS.offers).doc(offer.id), stripUndefined(offer));
+        }
+        const auditRun: SyncRunRecord = {
+          id: OFFICIAL_IMPORT_SENTINEL_ID,
+          network: 'manual',
+          status: 'success',
+          started_at: nowIso,
+          finished_at: nowIso,
+          fetched_count: OFFICIAL_VERIFIED_OFFERS.length,
+          upserted_count: activeOfficialOffers.length,
+          deactivated_count: 0,
+          message: `One-time import of ${activeOfficialOffers.length} officially verified merchant offer(s) from ixigo.com, easemytrip.com, and in.bookmyshow.com (source URLs, 2027 expiry dates, terms; no fake cashback or votes).`,
+        };
+        batch.set(sentinelRef, auditRun);
         await batch.commit();
       }
     })().catch((err) => {
