@@ -181,6 +181,9 @@ export const PLATFORM_DIRECTORY: PlatformDirectoryEntry[] = [
   { platform: 'Air India', domain: 'airindia.com', brandInitials: 'AI', brandColor: '#B91C1C', category: 'Travel', aliases: ['air india', 'airindia', 'airindia.com'] },
   { platform: 'Treebo', domain: 'treebo.com', brandInitials: 'TB', brandColor: '#0D9488', category: 'Travel', aliases: ['treebo', 'treeboclub', 'treebo.com'] },
   { platform: 'Plum Goodness', domain: 'plumgoodness.com', brandInitials: 'PG', brandColor: '#7C3AED', category: 'Fashion', aliases: ['plum', 'plumgoodness', 'plum goodness', 'plumgoodness.com'] },
+  { platform: 'EatClub', domain: 'eatclub.in', brandInitials: 'EC', brandColor: '#DC2626', category: 'Food', aliases: ['eatclub', 'box8', 'eatclub.in'] },
+  { platform: 'Faasos', domain: 'faasos.com', brandInitials: 'FA', brandColor: '#7C2D12', category: 'Food', aliases: ['faasos', 'eatsure', 'faasos.com'] },
+  { platform: 'Hostinger India', domain: 'hostinger.in', brandInitials: 'HI', brandColor: '#6D28D9', category: 'Tech & SaaS', aliases: ['hostinger', 'hostinger india', 'hostinger.in'] },
 ];
 
 export const OFFICIAL_OFFER_URLS: Record<string, string> = {
@@ -235,6 +238,9 @@ export const OFFICIAL_OFFER_URLS: Record<string, string> = {
   'airindia.com': 'https://www.airindia.com/in/en/book/exclusive-deals.html',
   'treebo.com': 'https://www.treebo.com/blog/treebo-coupons-and-offers/',
   'plumgoodness.com': 'https://plumgoodness.com/collections/offers',
+  'eatclub.in': 'https://eatclub.in/offers',
+  'faasos.com': 'https://faasos.com/offers',
+  'hostinger.in': 'https://www.hostinger.in/',
 };
 
 /**

@@ -164,4 +164,27 @@ describe('generateChatReply grounded assistant', () => {
     assert.ok(pg.offers.every((o) => o.domain === 'plumgoodness.com'));
     assert.match(pg.reply, /Found \*\*5 verified offer\(s\)\*\* for \*\*Plum Goodness\*\*/);
   });
+
+  it('retrieves Food, Gaming, and Tech & SaaS verified offers across all 8 categories', () => {
+    const now = Date.parse('2026-12-31T12:00:00Z');
+    const ec = generateChatReply('eatclub food delivery coupon', SAMPLE_LIVE_OFFERS, [], now);
+    assert.equal(ec.offers.length, 4);
+    assert.match(ec.reply, /Found \*\*4 verified offer\(s\)\*\* for \*\*EatClub\*\*/);
+
+    const fa = generateChatReply('faasos student offer', SAMPLE_LIVE_OFFERS, [], now);
+    assert.equal(fa.offers.length, 1);
+    assert.match(fa.reply, /Found \*\*1 verified offer\(s\)\*\* for \*\*Faasos\*\*/);
+
+    const st = generateChatReply('steam winter sale games', SAMPLE_LIVE_OFFERS, [], now);
+    assert.equal(st.offers.length, 3);
+    assert.match(st.reply, /Found \*\*3 verified offer\(s\)\*\* for \*\*Steam\*\*/);
+
+    const hi = generateChatReply('hostinger web hosting deal', SAMPLE_LIVE_OFFERS, [], now);
+    assert.equal(hi.offers.length, 1);
+    assert.match(hi.reply, /Found \*\*1 verified offer\(s\)\*\* for \*\*Hostinger India\*\*/);
+
+    const ad = generateChatReply('adobe creative cloud discount', SAMPLE_LIVE_OFFERS, [], now);
+    assert.equal(ad.offers.length, 3);
+    assert.match(ad.reply, /Found \*\*3 verified offer\(s\)\*\* for \*\*Adobe\*\*/);
+  });
 });
