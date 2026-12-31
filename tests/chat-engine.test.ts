@@ -80,4 +80,16 @@ describe('generateChatReply grounded assistant', () => {
     assert.match(tg.reply, /6 hours/i);
     assert.match(tg.reply, /do \*\*not\*\* scrape/i);
   });
+
+  it('retrieves Ferns N Petals and IGP verified promo codes accurately', () => {
+    const fnp = generateChatReply('fnp cake coupon code', SAMPLE_LIVE_OFFERS, [], Date.parse('2026-12-31T12:00:00Z'));
+    assert.ok(fnp.offers.length > 0);
+    assert.ok(fnp.offers.every((o) => o.domain === 'fnp.com'));
+    assert.match(fnp.reply, /Ferns N Petals/);
+
+    const igp = generateChatReply('igp flowers discount code', SAMPLE_LIVE_OFFERS, [], Date.parse('2026-12-31T12:00:00Z'));
+    assert.ok(igp.offers.length > 0);
+    assert.ok(igp.offers.every((o) => o.domain === 'igp.com'));
+    assert.match(igp.reply, /Found \*\*8 verified offer\(s\)\*\* for \*\*IGP\*\*/);
+  });
 });

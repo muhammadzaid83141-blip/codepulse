@@ -18,6 +18,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { useApp } from '@/components/AppProvider';
 import { CATEGORIES } from '@/data/coupons';
 import { formatINR } from '@/lib/coupon-utils';
+import { parseRawDealLines } from '@/lib/deal-parser';
 import type { AdapterStatus } from '@/lib/affiliate/adapter';
 import type {
   CashbackClaimRecord,
@@ -27,7 +28,7 @@ import type {
   SyncRunRecord,
   TransactionRecord,
 } from '@/types/affiliate';
-import type { CouponCategory } from '@/types/coupon';
+import type { CouponCategory, NewCouponPayload } from '@/types/coupon';
 
 const ADMIN_EMAIL = 'muhammadzaid83141@gmail.com';
 
@@ -68,6 +69,16 @@ export default function AdminPage() {
   const [mTerms, setMTerms] = useState('');
   const [mBusy, setMBusy] = useState(false);
   const [mError, setMError] = useState<string | null>(null);
+
+  // Bulk / Telegram Deal Paste-Importer (still requires explicit source + expiry + terms)
+  const [bulkText, setBulkText] = useState('');
+  const [bulkSourceLabel, setBulkSourceLabel] = useState('');
+  const [bulkSourceUrl, setBulkSourceUrl] = useState('');
+  const [bulkEndDate, setBulkEndDate] = useState('');
+  const [bulkTerms, setBulkTerms] = useState('');
+  const [bulkParsed, setBulkParsed] = useState<NewCouponPayload[]>([]);
+  const [bulkUnparsed, setBulkUnparsed] = useState<string[]>([]);
+  const [bulkBusy, setBulkBusy] = useState(false);
 
   // Store Form
   const [sName, setSName] = useState('');
@@ -186,6 +197,68 @@ export default function AdminPage() {
       setMError('Network error while creating manual offer.');
     } finally {
       setMBusy(false);
+    }
+  };
+
+  const handleParseBulk = () => {
+    const { parsed, unparsed } = parseRawDealLines(bulkText);
+    setBulkParsed(parsed);
+    setBulkUnparsed(unparsed);
+    if (parsed.length === 0) {
+      pushToast('No deal lines could be parsed. Include platform + discount + code.', 'error');
+    } else {
+      pushToast(`Parsed ${parsed.length} offer(s) — verify details before importing.`, 'info');
+    }
+  };
+
+  const handleImportBulk = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!user || bulkParsed.length === 0) return;
+    if (!bulkSourceLabel.trim() || !bulkEndDate.trim() || !bulkTerms.trim()) {
+      pushToast('Source, Expiry Date, and Terms are required for bulk import.', 'error');
+      return;
+    }
+    setBulkBusy(true);
+    let created = 0;
+    try {
+      const idToken = await user.getIdToken();
+      for (const item of bulkParsed) {
+        const res = await fetch('/api/admin/offers', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            Authorization: `Bearer ${idToken}`,
+          },
+          body: JSON.stringify({
+            store_name: item.platform,
+            store_domain: item.domain || `${item.platform.toLowerCase().replace(/[^a-z0-9]+/g, '')}.com`,
+            category: item.category,
+            title: item.title,
+            description: item.description,
+            code: item.code && item.code !== 'NO-CODE' ? item.code : null,
+            offer_type: item.code && item.code !== 'NO-CODE' ? 'coupon' : 'deal',
+            discount_type: item.discountType,
+            discount_value: item.discountValue,
+            max_discount: item.maxDiscount,
+            min_order: item.minOrder || 0,
+            end_date: bulkEndDate,
+            source_label: bulkSourceLabel.trim(),
+            source_url: bulkSourceUrl.trim() || undefined,
+            terms: bulkTerms.trim(),
+            cashback_eligible: false,
+          }),
+        });
+        if (res.ok) created += 1;
+      }
+      pushToast(`Imported ${created}/${bulkParsed.length} manually verified offer(s)!`, 'success');
+      if (created > 0) {
+        setBulkText('');
+        setBulkParsed([]);
+        setBulkUnparsed([]);
+        await Promise.all([loadOverview(), refreshCoupons()]);
+      }
+    } finally {
+      setBulkBusy(false);
     }
   };
 
@@ -573,48 +646,124 @@ export default function AdminPage() {
 
       {/* MANUAL OFFER ADD */}
       {tab === 'manual' && (
-        <form onSubmit={handleCreateManualOffer} className="card-surface rounded-2xl p-5 space-y-4 max-w-3xl">
-          <div className="space-y-1">
-            <h2 className="text-sm font-semibold text-[var(--text-primary)] flex items-center gap-2">
-              <Plus className="w-4 h-4 text-emerald-500" />
-              Add Manually Verified Offer
-            </h2>
-            <p className="text-xs text-[var(--text-secondary)]">
-              Every manual offer strictly requires <strong>Source</strong>, <strong>Expiry Date</strong>, and <strong>Terms</strong>. Marked as <code>manually_verified</code>.
-            </p>
-          </div>
-          {mError && (
-            <div className="rounded-xl p-3 bg-rose-500/10 border border-rose-500/25 text-xs text-rose-600 dark:text-rose-300 flex items-center gap-2">
-              <AlertCircle className="w-4 h-4 shrink-0" />
-              {mError}
+        <div className="space-y-6 max-w-3xl">
+          <form onSubmit={handleCreateManualOffer} className="card-surface rounded-2xl p-5 space-y-4">
+            <div className="space-y-1">
+              <h2 className="text-sm font-semibold text-[var(--text-primary)] flex items-center gap-2">
+                <Plus className="w-4 h-4 text-emerald-500" />
+                Add Manually Verified Offer
+              </h2>
+              <p className="text-xs text-[var(--text-secondary)]">
+                Every manual offer strictly requires <strong>Source</strong>, <strong>Expiry Date</strong>, and <strong>Terms</strong>. Marked as <code>manually_verified</code>.
+              </p>
             </div>
-          )}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <input required value={mStoreName} onChange={(e) => setMStoreName(e.target.value)} placeholder="Store name *" className={inputCls} />
-            <input required value={mStoreDomain} onChange={(e) => setMStoreDomain(e.target.value)} placeholder="Store domain (e.g. merchant.com) *" className={inputCls} />
-            <select value={mCategory} onChange={(e) => setMCategory(e.target.value as CouponCategory)} className={inputCls}>
-              {CATEGORIES.filter((c) => c !== 'All').map((c) => (
-                <option key={c} value={c}>{c}</option>
-              ))}
-            </select>
-            <select value={mOfferType} onChange={(e) => setMOfferType(e.target.value as 'coupon' | 'deal')} className={inputCls}>
-              <option value="coupon">Coupon (has code)</option>
-              <option value="deal">Deal (No code needed)</option>
-            </select>
-            <input required value={mTitle} onChange={(e) => setMTitle(e.target.value)} placeholder="Offer title *" className={inputCls} />
-            <input value={mCode} onChange={(e) => setMCode(e.target.value)} placeholder="Code (leave blank if No code needed)" className={inputCls} />
-            <input type="number" min="0" value={mMinOrder} onChange={(e) => setMMinOrder(e.target.value)} placeholder="Min order (₹, 0 if none)" className={inputCls} />
-            <input required type="date" value={mEndDate} onChange={(e) => setMEndDate(e.target.value)} aria-label="Expiry date" className={inputCls} />
-            <input required value={mSourceLabel} onChange={(e) => setMSourceLabel(e.target.value)} placeholder="Verification source (e.g. Official Merchant Page) *" className={inputCls} />
-            <input value={mSourceUrl} onChange={(e) => setMSourceUrl(e.target.value)} placeholder="Source URL (https://...)" className={inputCls} />
-          </div>
-          <input value={mTrackingUrl} onChange={(e) => setMTrackingUrl(e.target.value)} placeholder="Affiliate tracking URL (optional)" className={inputCls} />
-          <textarea required rows={3} value={mTerms} onChange={(e) => setMTerms(e.target.value)} placeholder="Full terms & conditions *" className={inputCls} />
-          <button type="submit" disabled={mBusy} className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-500 text-zinc-950 text-xs font-semibold cursor-pointer disabled:opacity-60">
-            {mBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <CheckCircle2 className="w-3.5 h-3.5" />}
-            Save Manually Verified Offer
-          </button>
-        </form>
+            {mError && (
+              <div className="rounded-xl p-3 bg-rose-500/10 border border-rose-500/25 text-xs text-rose-600 dark:text-rose-300 flex items-center gap-2">
+                <AlertCircle className="w-4 h-4 shrink-0" />
+                {mError}
+              </div>
+            )}
+            <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+              <input required value={mStoreName} onChange={(e) => setMStoreName(e.target.value)} placeholder="Store name *" className={inputCls} />
+              <input required value={mStoreDomain} onChange={(e) => setMStoreDomain(e.target.value)} placeholder="Store domain (e.g. merchant.com) *" className={inputCls} />
+              <select value={mCategory} onChange={(e) => setMCategory(e.target.value as CouponCategory)} className={inputCls}>
+                {CATEGORIES.filter((c) => c !== 'All').map((c) => (
+                  <option key={c} value={c}>{c}</option>
+                ))}
+              </select>
+              <select value={mOfferType} onChange={(e) => setMOfferType(e.target.value as 'coupon' | 'deal')} className={inputCls}>
+                <option value="coupon">Coupon (has code)</option>
+                <option value="deal">Deal (No code needed)</option>
+              </select>
+              <input required value={mTitle} onChange={(e) => setMTitle(e.target.value)} placeholder="Offer title *" className={inputCls} />
+              <input value={mCode} onChange={(e) => setMCode(e.target.value)} placeholder="Code (leave blank if No code needed)" className={inputCls} />
+              <input type="number" min="0" value={mMinOrder} onChange={(e) => setMMinOrder(e.target.value)} placeholder="Min order (₹, 0 if none)" className={inputCls} />
+              <input required type="date" value={mEndDate} onChange={(e) => setMEndDate(e.target.value)} aria-label="Expiry date" className={inputCls} />
+              <input required value={mSourceLabel} onChange={(e) => setMSourceLabel(e.target.value)} placeholder="Verification source (e.g. Official Merchant Page) *" className={inputCls} />
+              <input value={mSourceUrl} onChange={(e) => setMSourceUrl(e.target.value)} placeholder="Source URL (https://...)" className={inputCls} />
+            </div>
+            <input value={mTrackingUrl} onChange={(e) => setMTrackingUrl(e.target.value)} placeholder="Affiliate tracking URL (optional)" className={inputCls} />
+            <textarea required rows={3} value={mTerms} onChange={(e) => setMTerms(e.target.value)} placeholder="Full terms & conditions *" className={inputCls} />
+            <button type="submit" disabled={mBusy} className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-500 text-zinc-950 text-xs font-semibold cursor-pointer disabled:opacity-60">
+              {mBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <CheckCircle2 className="w-3.5 h-3.5" />}
+              Save Manually Verified Offer
+            </button>
+          </form>
+
+          <form onSubmit={handleImportBulk} className="card-surface rounded-2xl p-5 space-y-4">
+            <div className="space-y-1">
+              <h2 className="text-sm font-semibold text-[var(--text-primary)] flex items-center gap-2">
+                <MessageSquare className="w-4 h-4 text-emerald-500" />
+                Bulk Paste Importer (Verified Telegram / Merchant Snippets)
+              </h2>
+              <p className="text-xs text-[var(--text-secondary)]">
+                Paste deal lines from Telegram channels or sites you have personally tested (one offer per line). CodePulse parses codes &amp; discounts for review and still requires <strong>Source</strong>, <strong>Expiry Date</strong>, and <strong>Terms</strong> before saving.
+              </p>
+            </div>
+            <textarea
+              rows={4}
+              value={bulkText}
+              onChange={(e) => setBulkText(e.target.value)}
+              placeholder={'One deal per line, e.g.:\nFNP flat 15% off above 999 code: FCD15S\nIGP flat 10% off above 499 code: IGP10'}
+              className={inputCls}
+            />
+            <div className="flex flex-wrap items-center gap-2">
+              <button
+                type="button"
+                onClick={handleParseBulk}
+                disabled={!bulkText.trim()}
+                className="inline-flex items-center gap-2 px-4 py-2 rounded-xl border border-emerald-500/40 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400 text-xs font-semibold cursor-pointer disabled:opacity-50"
+              >
+                Parse &amp; Preview Lines
+              </button>
+              {bulkParsed.length > 0 && (
+                <span className="text-xs text-emerald-500 font-medium">
+                  Ready to verify &amp; import: {bulkParsed.length} offer(s)
+                </span>
+              )}
+              {bulkUnparsed.length > 0 && (
+                <span className="text-xs text-amber-500">
+                  Skipped {bulkUnparsed.length} unparsed line(s)
+                </span>
+              )}
+            </div>
+
+            {bulkParsed.length > 0 && (
+              <div className="space-y-3 pt-2 border-t border-[var(--surface-border)]">
+                <div className="max-h-48 overflow-y-auto space-y-2 pr-1">
+                  {bulkParsed.map((item, idx) => (
+                    <div
+                      key={`${item.platform}_${item.code}_${idx}`}
+                      className="rounded-xl border border-[var(--surface-border)] bg-[var(--surface-muted)] px-3 py-2 text-xs flex flex-wrap items-center justify-between gap-2"
+                    >
+                      <div className="min-w-0">
+                        <span className="font-semibold text-[var(--text-primary)]">{item.platform}</span>{' '}
+                        <span className="text-[var(--text-secondary)]">· {item.title}</span>
+                      </div>
+                      <code className="rounded bg-emerald-500/10 px-2 py-0.5 font-mono text-[11px] font-semibold text-emerald-500">
+                        {item.code || 'NO-CODE'}
+                      </code>
+                    </div>
+                  ))}
+                </div>
+                <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+                  <input required value={bulkSourceLabel} onChange={(e) => setBulkSourceLabel(e.target.value)} placeholder="Source (e.g. Verified @mychannel / tested) *" className={inputCls} />
+                  <input value={bulkSourceUrl} onChange={(e) => setBulkSourceUrl(e.target.value)} placeholder="Source URL (https://...)" className={inputCls} />
+                  <input required type="date" value={bulkEndDate} onChange={(e) => setBulkEndDate(e.target.value)} aria-label="Bulk expiry date" className={inputCls} />
+                </div>
+                <textarea required rows={2} value={bulkTerms} onChange={(e) => setBulkTerms(e.target.value)} placeholder="Shared terms & eligibility notes *" className={inputCls} />
+                <button
+                  type="submit"
+                  disabled={bulkBusy}
+                  className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-500 text-zinc-950 text-xs font-semibold cursor-pointer disabled:opacity-60"
+                >
+                  {bulkBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <CheckCircle2 className="w-3.5 h-3.5" />}
+                  Import {bulkParsed.length} Verified Offer(s)
+                </button>
+              </div>
+            )}
+          </form>
+        </div>
       )}
 
       {/* TRANSACTIONS */}

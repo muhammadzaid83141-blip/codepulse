@@ -213,7 +213,7 @@ export function generateChatReply(
         { label: 'Submit a Verified Code', href: '/submit' },
         {
           label: 'Download Chrome Extension',
-          href: 'https://github.com/muhammadzaid83141-blip/codepulse/raw/v2.4.0/extension.zip',
+          href: 'https://github.com/muhammadzaid83141-blip/codepulse/raw/v2.5.0/extension.zip',
           external: true,
         },
       ],
@@ -420,8 +420,8 @@ export function generateChatReply(
 
   return {
     reply:
-      `I couldn't find verified active offers matching *"${message}"*. Right now our live catalog covers **ixigo**, **EaseMyTrip**, and **BookMyShow** (${activeOffers.length} verified 2027-valid offers) — zero fake or scraped codes.\n\n` +
-      `Try asking about flights, hotels, buses, cabs, movie tickets, or bank offers (ICICI, Axis, RBL, AU, IDFC, MobiKwik).`,
+      `I couldn't find verified active offers matching *"${message}"*. Right now our live catalog covers **${Array.from(new Set(activeOffers.map((o) => o.platform))).join(', ') || '0 stores'}** (${activeOffers.length} verified active offers) — zero fake or scraped codes.\n\n` +
+      `Try asking about flowers, cakes, gifts, flights, hotels, buses, cabs, movie tickets, or bank offers (HDFC, ICICI, SBI, Axis, Kotak, RBL, AU, IDFC, MobiKwik).`,
     offers: activeOffers.slice(0, 3).map(toOfferCard),
     links: [
       { label: 'Browse All Stores', href: '/stores' },

@@ -173,6 +173,8 @@ export const PLATFORM_DIRECTORY: PlatformDirectoryEntry[] = [
   { platform: 'redBus', domain: 'redbus.in', brandInitials: 'RB', brandColor: '#DC2626', category: 'Travel', aliases: ['redbus', 'redbus.in'] },
   { platform: 'ixigo', domain: 'ixigo.com', brandInitials: 'IX', brandColor: '#EA580C', category: 'Travel', aliases: ['ixigo', 'ixigo.com'] },
   { platform: 'EaseMyTrip', domain: 'easemytrip.com', brandInitials: 'ET', brandColor: '#2563EB', category: 'Travel', aliases: ['easemytrip', 'emt', 'easemytrip.com'] },
+  { platform: 'Ferns N Petals', domain: 'fnp.com', brandInitials: 'FP', brandColor: '#65A30D', category: 'Shopping', aliases: ['fnp', 'ferns n petals', 'fernsnpetals', 'fnp.com'] },
+  { platform: 'IGP', domain: 'igp.com', brandInitials: 'IG', brandColor: '#DC2626', category: 'Shopping', aliases: ['igp', 'indiangiftsportal', 'igp.com'] },
 ];
 
 export const OFFICIAL_OFFER_URLS: Record<string, string> = {
@@ -219,6 +221,8 @@ export const OFFICIAL_OFFER_URLS: Record<string, string> = {
   'redbus.in': 'https://www.redbus.in/offers',
   'ixigo.com': 'https://www.ixigo.com/offers',
   'easemytrip.com': 'https://www.easemytrip.com/offers/',
+  'fnp.com': 'https://www.fnp.com/offers/coupons-and-deals',
+  'igp.com': 'https://www.igp.com/offers-coupons-deals',
 };
 
 /**
