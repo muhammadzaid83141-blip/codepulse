@@ -29,8 +29,8 @@ Copy `.env.example` to `.env` and fill in your credentials (never commit `.env` 
 - `ADMITAD_API_KEY`, `ADMITAD_PUBLISHER_ID`
 - `NEXT_PUBLIC_APP_URL`, `CODEPULSE_ADMIN_EMAIL`, `CODEPULSE_INGEST_KEY`, `CASHBACK_SHARE_RATIO`
 
-## Key Features (`v2.14.0`)
-- **166 live verified, 2027-valid offers** (`119` promo codes + `47` no-code-needed bank/sale offers) across **28 stores in all 8 categories**: **Travel** (`64` — incl. Goibibo), **Shopping** (`40`), **Fashion** (`14`), **Quick Commerce** (`12`), **Entertainment** (`11`), **Tech & SaaS** (`10` — Hostinger India, Adobe, Surfshark, BigRock), **Food** (`8` — EatClub, Faasos, BOX8, MOJO Pizza), and **Gaming** (`7` — Steam, Epic Games Store) — imported once via `sync_runs/official_verified_20261231_v11` with exact official source URLs, expiry dates, and terms.
+## Key Features (`v2.15.0`)
+- **177 live verified, 2027-valid offers** (`120` promo codes + `57` no-code-needed bank/sale offers) across **32 stores in all 8 categories**: **Travel** (`64`), **Shopping** (`40`), **Quick Commerce** (`16` — PharmEasy, Apollo Pharmacy), **Fashion** (`14`), **Entertainment** (`13` — BookMyShow, Audible India), **Gaming** (`11` — Steam, Epic Games Store, GOG.com), **Tech & SaaS** (`10` — Hostinger India, Adobe, Surfshark, BigRock), and **Food** (`9` — EatClub, Faasos, BOX8, MOJO Pizza, Pizza Hut India) — imported once via `sync_runs/official_verified_20261231_v12` with exact official source URLs, expiry dates, and terms.
 - **Grounded Deal Assistant Chatbot** (`POST /api/chat` + floating drawer) — answers questions strictly from live Firestore offers with one-click copy, expiring-soon lookup, cashback FAQ, and honest zero-offer fallbacks.
 - **6-Hour Sync & Freshness Monitor** (`.github/workflows/freshness-monitor.yml`, `0 */6 * * *`) — triggers authorized Cuelinks & Admitad syncs when `CODEPULSE_INGEST_KEY` is set, verifies `POST /api/chat`, and reports expiring-soon counts.
 - **Bulk Paste Importer** inside `/admin` → **Manual Add** — paste deal lines from Telegram channels or sites you personally test, preview parsed codes/discounts, and save with required Source + Expiry Date + Terms.

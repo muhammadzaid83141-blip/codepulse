@@ -224,4 +224,28 @@ describe('generateChatReply grounded assistant', () => {
     assert.ok(br.offers.every((o) => o.domain === 'bigrock.in'));
     assert.match(br.reply, /Found \*\*5 verified offer\(s\)\*\* for \*\*BigRock\*\*/);
   });
+
+  it('retrieves Apollo Pharmacy, GOG.com, Audible India, and Pizza Hut India with exact counts', () => {
+    const now = Date.parse('2026-12-31T12:00:00Z');
+    const ap = generateChatReply('apollo pharmacy circle code', SAMPLE_LIVE_OFFERS, [], now);
+    assert.equal(ap.offers.length, 4);
+    assert.ok(ap.offers.every((o) => o.domain === 'apollopharmacy.in'));
+    assert.ok(ap.offers.some((o) => o.code === 'CIRCLETEST'));
+    assert.match(ap.reply, /Found \*\*4 verified offer\(s\)\*\* for \*\*Apollo Pharmacy\*\*/);
+
+    const gg = generateChatReply('gog winter sale games', SAMPLE_LIVE_OFFERS, [], now);
+    assert.equal(gg.offers.length, 4);
+    assert.ok(gg.offers.every((o) => o.domain === 'gog.com'));
+    assert.match(gg.reply, /Found \*\*4 verified offer\(s\)\*\* for \*\*GOG\.com\*\*/);
+
+    const au = generateChatReply('audible india holiday offer', SAMPLE_LIVE_OFFERS, [], now);
+    assert.equal(au.offers.length, 2);
+    assert.ok(au.offers.every((o) => o.domain === 'audible.in'));
+    assert.match(au.reply, /Found \*\*2 verified offer\(s\)\*\* for \*\*Audible India\*\*/);
+
+    const ph = generateChatReply('pizza hut deals', SAMPLE_LIVE_OFFERS, [], now);
+    assert.equal(ph.offers.length, 1);
+    assert.equal(ph.offers[0].domain, 'pizzahut.co.in');
+    assert.match(ph.reply, /Found \*\*1 verified offer\(s\)\*\* for \*\*Pizza Hut India\*\*/);
+  });
 });

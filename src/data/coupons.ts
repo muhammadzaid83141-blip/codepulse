@@ -189,6 +189,10 @@ export const PLATFORM_DIRECTORY: PlatformDirectoryEntry[] = [
   { platform: 'MOJO Pizza', domain: 'mojopizza.in', brandInitials: 'MP', brandColor: '#EA580C', category: 'Food', aliases: ['mojo', 'mojo pizza', 'mojopizza', 'mojopizza.in'] },
   { platform: 'Surfshark', domain: 'surfshark.com', brandInitials: 'SS', brandColor: '#0D9488', category: 'Tech & SaaS', aliases: ['surfshark', 'surfshark vpn', 'surfshark.com'] },
   { platform: 'BigRock', domain: 'bigrock.in', brandInitials: 'BR', brandColor: '#1D4ED8', category: 'Tech & SaaS', aliases: ['bigrock', 'big rock', 'bigrock.in'] },
+  { platform: 'Apollo Pharmacy', domain: 'apollopharmacy.in', brandInitials: 'AP', brandColor: '#0284C7', category: 'Quick Commerce', aliases: ['apollo', 'apollo pharmacy', 'apollo 247', 'apollo 24|7', 'apollo247', 'apollopharmacy.in'] },
+  { platform: 'GOG.com', domain: 'gog.com', brandInitials: 'GG', brandColor: '#7E22CE', category: 'Gaming', aliases: ['gog', 'gog.com', 'good old games'] },
+  { platform: 'Audible India', domain: 'audible.in', brandInitials: 'AU', brandColor: '#EA580C', category: 'Entertainment', aliases: ['audible', 'audible india', 'audible.in'] },
+  { platform: 'Pizza Hut India', domain: 'pizzahut.co.in', brandInitials: 'PH', brandColor: '#DC2626', category: 'Food', aliases: ['pizza hut', 'pizzahut', 'pizzahut.co.in'] },
 ];
 
 export const OFFICIAL_OFFER_URLS: Record<string, string> = {
@@ -251,6 +255,10 @@ export const OFFICIAL_OFFER_URLS: Record<string, string> = {
   'mojopizza.in': 'https://mojopizza.in/offers',
   'surfshark.com': 'https://surfshark.com/deals',
   'bigrock.in': 'https://www.bigrock.in/domain-hosting-offer-coupons',
+  'apollopharmacy.in': 'https://www.apollopharmacy.in/circle-landing',
+  'gog.com': 'https://www.gog.com/en/winter-sale',
+  'audible.in': 'https://www.audible.in/ep/holiday-offer',
+  'pizzahut.co.in': 'https://www.pizzahut.co.in/menu/deals',
 };
 
 /**
