@@ -29,8 +29,8 @@ Copy `.env.example` to `.env` and fill in your credentials (never commit `.env` 
 - `ADMITAD_API_KEY`, `ADMITAD_PUBLISHER_ID`
 - `NEXT_PUBLIC_APP_URL`, `CODEPULSE_ADMIN_EMAIL`, `CODEPULSE_INGEST_KEY`, `CASHBACK_SHARE_RATIO`
 
-## Key Features (`v2.10.0`)
-- **116 live verified, 2027-valid offers** (`101` promo codes + `15` no-code-needed bank/payment offers) across **14 stores in 5 categories**: **Ferns N Petals**, **IGP**, **Winni** (Shopping), **PharmEasy** (Quick Commerce / Health), **Lenskart** (Fashion / Eyewear), **BookMyShow** (Entertainment), **redBus**, **ixigo**, **EaseMyTrip**, **Air India**, **AbhiBus**, **Cleartrip**, **Yatra**, and **Treebo** (Travel) — imported once via `sync_runs/official_verified_20261231_v7` with exact official source URLs, expiry dates, and terms.
+## Key Features (`v2.11.0`)
+- **129 live verified, 2027-valid offers** (`113` promo codes + `16` no-code-needed bank/payment offers) across **17 stores in 5 categories**: **Ferns N Petals**, **IGP**, **Winni** (Shopping), **PharmEasy** (Quick Commerce / Health), **Nykaa**, **Ajio**, **Plum Goodness**, **Lenskart** (Fashion & Beauty), **BookMyShow** (Entertainment), **redBus**, **ixigo**, **EaseMyTrip**, **Air India**, **AbhiBus**, **Cleartrip**, **Yatra**, and **Treebo** (Travel) — imported once via `sync_runs/official_verified_20261231_v8` with exact official source URLs, expiry dates, and terms.
 - **Grounded Deal Assistant Chatbot** (`POST /api/chat` + floating drawer) — answers questions strictly from live Firestore offers with one-click copy, expiring-soon lookup, cashback FAQ, and honest zero-offer fallbacks.
 - **6-Hour Sync & Freshness Monitor** (`.github/workflows/freshness-monitor.yml`, `0 */6 * * *`) — triggers authorized Cuelinks & Admitad syncs when `CODEPULSE_INGEST_KEY` is set, verifies `POST /api/chat`, and reports expiring-soon counts.
 - **Bulk Paste Importer** inside `/admin` → **Manual Add** — paste deal lines from Telegram channels or sites you personally test, preview parsed codes/discounts, and save with required Source + Expiry Date + Terms.

@@ -146,4 +146,22 @@ describe('generateChatReply grounded assistant', () => {
     assert.equal(lk.offers[0].code, 'NEWYEAR');
     assert.match(lk.reply, /Found \*\*1 verified offer\(s\)\*\* for \*\*Lenskart\*\*/);
   });
+
+  it('retrieves Nykaa, Ajio, and Plum Goodness verified offers with exact counts', () => {
+    const now = Date.parse('2026-12-31T12:00:00Z');
+    const ny = generateChatReply('nykaa beauty coupon code', SAMPLE_LIVE_OFFERS, [], now);
+    assert.equal(ny.offers.length, 4);
+    assert.ok(ny.offers.every((o) => o.domain === 'nykaa.com'));
+    assert.match(ny.reply, /Found \*\*4 verified offer\(s\)\*\* for \*\*Nykaa\*\*/);
+
+    const aj = generateChatReply('ajio first order code', SAMPLE_LIVE_OFFERS, [], now);
+    assert.equal(aj.offers.length, 4);
+    assert.ok(aj.offers.every((o) => o.domain === 'ajio.com'));
+    assert.match(aj.reply, /Found \*\*4 verified offer\(s\)\*\* for \*\*Ajio\*\*/);
+
+    const pg = generateChatReply('plum goodness skincare offer', SAMPLE_LIVE_OFFERS, [], now);
+    assert.equal(pg.offers.length, 5);
+    assert.ok(pg.offers.every((o) => o.domain === 'plumgoodness.com'));
+    assert.match(pg.reply, /Found \*\*5 verified offer\(s\)\*\* for \*\*Plum Goodness\*\*/);
+  });
 });
