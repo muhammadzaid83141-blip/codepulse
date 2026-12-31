@@ -91,6 +91,19 @@ export async function POST(request: NextRequest) {
     if (!body.expiryDate?.trim()) {
       return jsonWithCors({ ok: false, error: 'Expiry date is required.' }, 400);
     }
+    if (!body.sourceLabel?.trim()) {
+      return jsonWithCors(
+        { ok: false, error: 'Source (e.g. Official Merchant Page or email offer) is required.' },
+        400,
+      );
+    }
+    const termsText = (body.terms || body.description || '').trim();
+    if (!termsText) {
+      return jsonWithCors(
+        { ok: false, error: 'Terms & conditions are required for every offer.' },
+        400,
+      );
+    }
 
     const productScope: ProductScope =
       body.productScope === 'specific_product' ? 'specific_product' : 'all_products';
@@ -109,7 +122,10 @@ export async function POST(request: NextRequest) {
         domain: body.domain,
         category: body.category,
         title: body.title,
-        description: body.description,
+        description: termsText,
+        terms: termsText,
+        sourceLabel: body.sourceLabel.trim(),
+        sourceUrl: body.sourceUrl?.trim() || undefined,
         code: body.code,
         discountType: body.discountType,
         discountValue: body.discountValue,

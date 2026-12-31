@@ -232,6 +232,50 @@ export default function AdminPage() {
     }
   };
 
+  const handleUpdateClaimStatus = async (
+    id: string,
+    status: CashbackClaimRecord['status'],
+  ) => {
+    if (!user) return;
+    const idToken = await user.getIdToken();
+    const res = await fetch(`/api/admin/claims/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${idToken}`,
+      },
+      body: JSON.stringify({ status }),
+    });
+    if (res.ok) {
+      pushToast(`Claim marked ${status}`, 'success');
+      await loadOverview();
+    } else {
+      pushToast('Failed to update claim status', 'error');
+    }
+  };
+
+  const handleUpdateTransactionStatus = async (
+    id: string,
+    status: TransactionRecord['status'],
+  ) => {
+    if (!user) return;
+    const idToken = await user.getIdToken();
+    const res = await fetch(`/api/admin/transactions/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      headers: {
+        'Content-Type': 'application/json',
+        Authorization: `Bearer ${idToken}`,
+      },
+      body: JSON.stringify({ status }),
+    });
+    if (res.ok) {
+      pushToast(`Transaction marked ${status}`, 'success');
+      await loadOverview();
+    } else {
+      pushToast('Failed to update transaction status', 'error');
+    }
+  };
+
   if (!user) {
     return (
       <div className="max-w-lg mx-auto card-surface rounded-2xl p-8 text-center space-y-4">
@@ -534,7 +578,24 @@ export default function AdminPage() {
                     <td className="py-2 pr-3 text-right">{formatINR(t.sale_amount)}</td>
                     <td className="py-2 pr-3 text-right">{formatINR(t.commission)}</td>
                     <td className="py-2 pr-3 text-right">{formatINR(t.user_cashback)}</td>
-                    <td className="py-2 text-right font-sans capitalize">{t.status}</td>
+                    <td className="py-2 text-right font-sans">
+                      <select
+                        value={t.status}
+                        aria-label={`Status for ${t.network_transaction_id}`}
+                        onChange={(e) =>
+                          void handleUpdateTransactionStatus(
+                            t.id,
+                            e.target.value as TransactionRecord['status'],
+                          )
+                        }
+                        className="rounded-lg px-2 py-1 text-[11px] bg-[var(--surface-elevated)] border border-[var(--surface-border)] text-[var(--text-primary)] capitalize cursor-pointer"
+                      >
+                        <option value="pending">pending</option>
+                        <option value="confirmed">confirmed</option>
+                        <option value="paid">paid</option>
+                        <option value="reversed">reversed</option>
+                      </select>
+                    </td>
                   </tr>
                 ))}
               </tbody>
@@ -553,14 +614,29 @@ export default function AdminPage() {
             {overview && overview.claims.length > 0 ? (
               <div className="divide-y divide-[var(--surface-border)] text-xs">
                 {overview.claims.map((c) => (
-                  <div key={c.id} className="py-2.5 space-y-0.5">
-                    <div className="flex justify-between gap-2">
-                      <strong>{c.store_name} · #{c.order_id}</strong>
-                      <span className="capitalize text-[var(--text-muted)]">{c.status}</span>
+                  <div key={c.id} className="py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div className="space-y-0.5 min-w-0">
+                      <strong className="text-[var(--text-primary)]">{c.store_name} · #{c.order_id}</strong>
+                      <p className="text-[var(--text-secondary)] truncate">
+                        {c.user_email || c.user_id} · {c.order_date} · {formatINR(c.order_amount)}
+                      </p>
                     </div>
-                    <p className="text-[var(--text-secondary)]">
-                      {c.user_email || c.user_id} · {c.order_date} · {formatINR(c.order_amount)}
-                    </p>
+                    <select
+                      value={c.status}
+                      aria-label={`Claim status for ${c.order_id}`}
+                      onChange={(e) =>
+                        void handleUpdateClaimStatus(
+                          c.id,
+                          e.target.value as CashbackClaimRecord['status'],
+                        )
+                      }
+                      className="rounded-lg px-2 py-1 text-[11px] bg-[var(--surface-elevated)] border border-[var(--surface-border)] text-[var(--text-primary)] capitalize cursor-pointer shrink-0 self-start sm:self-center"
+                    >
+                      <option value="open">open</option>
+                      <option value="reviewing">reviewing</option>
+                      <option value="resolved">resolved</option>
+                      <option value="rejected">rejected</option>
+                    </select>
                   </div>
                 ))}
               </div>

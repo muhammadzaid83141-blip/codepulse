@@ -23,6 +23,8 @@ export function SubmitCouponForm({
   const [code, setCode] = useState('');
   const [title, setTitle] = useState('');
   const [description, setDescription] = useState('');
+  const [sourceLabel, setSourceLabel] = useState('');
+  const [sourceUrl, setSourceUrl] = useState('');
   const [minOrder, setMinOrder] = useState('0');
   const [paymentRequirement, setPaymentRequirement] = useState<string>('');
   const [productScope, setProductScope] = useState<ProductScope>('all_products');
@@ -56,6 +58,14 @@ export function SubmitCouponForm({
       setError('Please complete platform, promo code, and discount details.');
       return;
     }
+    if (!sourceLabel.trim()) {
+      setError('Please specify the verification source (e.g. Official Merchant Page).');
+      return;
+    }
+    if (!description.trim()) {
+      setError('Please enter offer terms & conditions.');
+      return;
+    }
     if (productScope === 'specific_product' && !applicableProduct.trim()) {
       setError('Please enter which specific product or category this code applies to.');
       return;
@@ -68,7 +78,10 @@ export function SubmitCouponForm({
       category,
       code: code.trim().toUpperCase(),
       title: title.trim(),
-      description: description.trim() || undefined,
+      description: description.trim(),
+      terms: description.trim(),
+      sourceLabel: sourceLabel.trim(),
+      sourceUrl: sourceUrl.trim() || undefined,
       minOrder: Math.max(0, Number(minOrder) || 0),
       paymentRequirement: (paymentRequirement || null) as PaymentInstrumentId | null,
       productScope,
@@ -200,21 +213,49 @@ export function SubmitCouponForm({
         />
       </div>
 
-      {!compact && (
+      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4">
         <div>
-          <label htmlFor="submit-desc" className={labelClass}>
-            Terms & Details (Optional)
+          <label htmlFor="submit-source" className={labelClass}>
+            Verification Source *
           </label>
-          <textarea
-            id="submit-desc"
-            rows={2}
-            value={description}
-            onChange={(e) => setDescription(e.target.value)}
-            placeholder="Any city, SKU, or card BIN conditions shoppers should know..."
-            className={`${inputClass} resize-none`}
+          <input
+            id="submit-source"
+            value={sourceLabel}
+            onChange={(e) => setSourceLabel(e.target.value)}
+            placeholder="e.g. Official Merchant Page / Newsletter"
+            className={inputClass}
+            required
           />
         </div>
-      )}
+        <div>
+          <label htmlFor="submit-source-url" className={labelClass}>
+            Source URL (Optional)
+          </label>
+          <input
+            id="submit-source-url"
+            type="url"
+            value={sourceUrl}
+            onChange={(e) => setSourceUrl(e.target.value)}
+            placeholder="https://merchant.example/offers"
+            className={inputClass}
+          />
+        </div>
+      </div>
+
+      <div>
+        <label htmlFor="submit-desc" className={labelClass}>
+          Terms &amp; Conditions *
+        </label>
+        <textarea
+          id="submit-desc"
+          rows={compact ? 2 : 3}
+          value={description}
+          onChange={(e) => setDescription(e.target.value)}
+          placeholder="Required: eligible products, min order, user limits, or card restrictions..."
+          className={`${inputClass} resize-none`}
+          required
+        />
+      </div>
 
       <div className="space-y-3 rounded-xl p-3.5 bg-[var(--surface-elevated)] border border-[var(--surface-border)]">
         <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-2">

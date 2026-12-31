@@ -1,4 +1,4 @@
-name: Deal Freshness Monitor
+name: Daily Sync & Freshness Monitor
 
 on:
   schedule:
@@ -7,10 +7,24 @@ on:
   workflow_dispatch:
 
 jobs:
-  audit-freshness:
+  sync-and-audit:
     runs-on: ubuntu-latest
     steps:
-      - name: Check live CodePulse catalog freshness & health
+      - name: Trigger Cuelinks offer sync (when CODEPULSE_INGEST_KEY secret is set)
+        env:
+          BASE_URL: https://codepulse-deals.cloud.run
+          INGEST_KEY: ${{ secrets.CODEPULSE_INGEST_KEY }}
+        run: |
+          if [ -z "$INGEST_KEY" ]; then
+            echo "CODEPULSE_INGEST_KEY secret not set — skipping automated Cuelinks sync."
+            exit 0
+          fi
+          curl -sS -X POST "$BASE_URL/api/admin/sync" \
+            -H "Content-Type: application/json" \
+            -H "x-ingest-key: $INGEST_KEY" \
+            -d '{"network":"cuelinks"}' || true
+
+      - name: Run live route & data integrity health check
         env:
           BASE_URL: https://codepulse-deals.cloud.run
         run: |
@@ -19,7 +33,12 @@ jobs:
           const base = process.env.BASE_URL;
 
           async function run() {
-            const pages = ['/', '/stores', '/analyze', '/wallet', '/saved', '/submit', '/sitemap.xml', '/sw.js', '/manifest.webmanifest'];
+            const pages = [
+              '/', '/stores', '/analyze', '/wallet', '/profile', '/saved', '/submit',
+              '/category/shopping', '/category/food', '/category/travel',
+              '/affiliate-disclosure', '/cashback-terms', '/privacy', '/terms', '/contact',
+              '/sitemap.xml', '/robots.txt', '/sw.js', '/manifest.webmanifest',
+            ];
             const pageResults = [];
             for (const p of pages) {
               const res = await fetch(base + p);
@@ -30,59 +49,19 @@ jobs:
             if (!apiRes.ok) throw new Error(`API failed: ${apiRes.status}`);
             const data = await apiRes.json();
             const coupons = data.coupons || [];
+            const legacy = coupons.filter(
+              (c) => !c.id.startsWith('cuelinks_') && !c.id.startsWith('admitad_') && !c.id.startsWith('manual_'),
+            );
 
-            const now = Date.now();
-            const todayUtc = new Date(now).toISOString().slice(0, 10);
-            const todayMs = new Date(`${todayUtc}T00:00:00Z`).getTime();
-
-            const expired = [];
-            const expiringSoon = [];
-            const lowSuccess = [];
-            const megaCount = coupons.filter((c) => c.discountType === 'percent' && c.discountValue >= 75).length;
-            const cashbackCount = coupons.filter((c) => c.offerKind === 'cashback').length;
-            const specificProductCount = coupons.filter((c) => c.productScope === 'specific_product').length;
-            const noMinCount = coupons.filter((c) => (Number(c.minOrder) || 0) <= 0).length;
-            const noBankCount = coupons.filter((c) => !c.paymentRequirement).length;
-
-            for (const c of coupons) {
-              const endMs = new Date(`${c.expiryDate}T00:00:00Z`).getTime();
-              if (!Number.isNaN(endMs)) {
-                const days = Math.round((endMs - todayMs) / 86_400_000);
-                if (days < 0) expired.push(`${c.platform} \`${c.code}\` (expired ${c.expiryDate})`);
-                else if (days <= 7) expiringSoon.push(`${c.platform} \`${c.code}\` (${days}d left)`);
-              }
-              if (typeof c.successRate === 'number' && c.totalVotes >= 10 && c.successRate < 65) {
-                lowSuccess.push(`${c.platform} \`${c.code}\` (${c.successRate}% of ${c.totalVotes} votes)`);
-              }
-            }
-
+            const todayUtc = new Date().toISOString().slice(0, 10);
             const lines = [
-              `## CodePulse Deal Freshness Report (${todayUtc})`,
-              `- **Total Offers:** ${coupons.length}`,
-              `- **Platforms:** ${new Set(coupons.map((c) => c.domain)).size}`,
-              `- **All Products (Sitewide):** ${coupons.length - specificProductCount}`,
-              `- **Specific Product:** ${specificProductCount}`,
-              `- **No Min Purchase:** ${noMinCount}`,
-              `- **No Card / Bank Needed:** ${noBankCount}`,
-              `- **75%+ OFF Mega Offers:** ${megaCount}`,
-              `- **Cashback Offers:** ${cashbackCount}`,
-              `- **Expired:** ${expired.length}`,
-              `- **Expiring in ≤7 days:** ${expiringSoon.length}`,
-              `- **Low Success (<65%):** ${lowSuccess.length}`,
+              `## CodePulse Daily Affiliate Health Report (${todayUtc})`,
+              `- **Live Verified Offers:** ${coupons.length}`,
+              `- **Legacy / Unverified Docs:** ${legacy.length}`,
               '',
-              '### Page Health',
+              '### Route Health',
               ...pageResults.map((r) => `- \`${r.path}\`: HTTP ${r.status}`),
             ];
-
-            if (expired.length) {
-              lines.push('', '### Expired Offers', ...expired.slice(0, 20).map((s) => `- ${s}`));
-            }
-            if (expiringSoon.length) {
-              lines.push('', '### Expiring Within 7 Days', ...expiringSoon.slice(0, 20).map((s) => `- ${s}`));
-            }
-            if (lowSuccess.length) {
-              lines.push('', '### Low Success Rate Watchlist', ...lowSuccess.slice(0, 20).map((s) => `- ${s}`));
-            }
 
             const summary = lines.join('\n') + '\n';
             console.log(summary);
@@ -93,6 +72,9 @@ jobs:
             const failedPages = pageResults.filter((r) => r.status !== 200);
             if (failedPages.length > 0) {
               throw new Error(`Health check failed: ${failedPages.map((p) => `${p.path}=${p.status}`).join(', ')}`);
+            }
+            if (legacy.length > 0) {
+              throw new Error(`Found ${legacy.length} legacy/unverified docs in catalog`);
             }
           }
 

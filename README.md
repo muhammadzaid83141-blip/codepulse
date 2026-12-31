@@ -1,60 +1,54 @@
-# CodePulse — Universal Coupon, Promo Code & Bank-Offer Hub
+# CodePulse — Verified Coupons & Tracked Cashback Platform
 
-**CodePulse** is a fintech-style promo code aggregator pairing a **Next.js App Router** web app with a **Manifest V3 Chrome Extension**. It prioritizes live verification scores, payment-first wallet matching, stackable discount calculations, and zero-clutter trust signals.
+**CodePulse** is an affiliate-powered Indian coupon, deal, and tracked cashback platform built with **Next.js 16 App Router**, **Tailwind CSS v4**, **TypeScript**, **Firebase Auth**, **Firestore Enterprise (`codepulse-db`)**, **Cloud Run**, and a **Manifest V3 Chrome Extension**.
+
+## Strict Trust Principles
+- **Zero fake, invented, placeholder, or competitor-copied codes.** `SEED_COUPONS` and the Chrome extension offline fallback are intentionally empty.
+- When affiliate API keys are not yet configured, Home, Store, and Category pages show an honest empty state: *"New verified offers coming soon"*.
+- Every offer displays: store, title, code or `"No code needed"`, terms, minimum order, expiry date, last verified date, and affiliate disclosure.
+- Cashback is **never instant** — states are strictly `pending`, `confirmed`, `paid`, or `reversed`.
 
 ## Live Deployment
-- **Custom URL:** https://codepulse-deals.cloud.run
-- **Alternate Custom URL:** https://codepulse-india.cloud.run
+- **Primary URL:** https://codepulse-deals.cloud.run
+- **Alternate URL:** https://codepulse-india.cloud.run
 - **Cloud Run URL:** https://codepulse-88227159676.asia-east1.run.app
 
-## Architecture
-- **Web App (`src/app/`):**
-  - `/` — Instant Command Search Hub (`⌘K` / `/`), URL detection banner, category pills, **Match My Wallet** filter, sorting, and live `CouponCard` grid with copy morph and `Worked` confetti feedback.
-  - `/store/[domain]` — Dedicated merchant detail page with live cart value stacking estimator.
-  - `/analyze` — Smart URL Analyzer & Stacking Engine calculating **Estimated Final Payable Price** (`Platform Code + Bank Offer / UPI Cashback`).
-  - `/wallet` — Save your Credit/Debit Cards & UPI apps once (account-synced via Firestore, auto-bridged to the Chrome Extension).
-  - `/saved` — Bookmarked codes synced to your account for quick checkout access.
-  - `/submit` — Community code submission form (starts at a neutral unverified state) + live community feed.
-- **Cloud Backend & REST API (`src/app/api/coupons/`):**
-  - `GET /api/coupons?domain=&category=&search=` — Serves live offers from **Firestore Enterprise (`codepulse-db`)** with CORS enabled.
-  - `POST /api/coupons` — Adds a new community-submitted code (requires verified Firebase Google Sign-In ID token).
-  - `POST /api/coupons/vote` — Transactional 1-vote-per-user ledger (`couponVotes`) updating `workedCount` / `expiredCount` and live success score (requires verified Firebase ID token).
-  - `GET /api/coupons/ingest` — Returns ingestion schema & database status.
-  - `POST /api/coupons/ingest` — Bulk JSON feed or unstructured `rawText` deal-snippet ingestion with deduplication (`domain + code`). Protected by `CODEPULSE_INGEST_KEY` (`x-ingest-key`) or verified admin account.
-- **Security Rules (`firestore.rules`):**
-  - `coupons` & `couponVotes` locked strictly to Admin SDK (`allow read, write: if false;` for clients).
-  - `userPreferences/{uid}` strictly owner-only (`get`, `create`, `update`, `delete`), `list` denied, immutable `ownerId`, explicit wallet enum validation, unique list bounds, and ISO-8601 `updatedAt` validation.
-- **Chrome Extension v1.1.0 (`extension/`, packaged as `extension.zip`):**
-  - Crisp PNG icons (`16`, `48`, `128`).
-  - Connected directly to `https://codepulse-88227159676.asia-east1.run.app` (configurable via ⚙ icon in popup header) with offline fallback cache.
-  - Auto-syncs your saved Cards & UPI Wallet from the live web app via `content.js`.
-  - Detects promo/coupon input boxes on supported merchant checkout pages and displays a floating **Auto-Fill** pill.
+## Data Model (Firestore Enterprise: `codepulse-db`)
+- `stores` — affiliate store metadata (`cashback_rate` only when real)
+- `offers` — unique ID `${source}_${external_id}` (enforces unique `(source, external_id)`)
+- `clicks` — authenticated user clicks with unique `sub_id`
+- `transactions` — unique ID `${network}_${network_transaction_id}`
+- `wallet_ledger` — unique ID `${transaction_id}_${type}` (idempotent credits & reversals)
+- `sync_runs` — audit log of Cuelinks / Admitad sync executions
+- `cashback_claims` — missing-cashback claims submitted from `/wallet`
+- `feedback_reports` — `"Worked / Didn't work"` reports submitted by users
 
-## Local Development
-```bash
-npm install
-npm run dev
-```
-Open `http://localhost:3000` in your browser.
+## Environment Variables (`.env.example`)
+Copy `.env.example` to `.env` and fill in your credentials (never commit `.env` or paste keys in chat):
+- `CUELINKS_API_KEY`, `CUELINKS_CHANNEL_ID`, `CUELINKS_POSTBACK_SECRET`
+- `ADMITAD_API_KEY`, `ADMITAD_PUBLISHER_ID`
+- `NEXT_PUBLIC_APP_URL`, `CODEPULSE_ADMIN_EMAIL`, `CODEPULSE_INGEST_KEY`, `CASHBACK_SHARE_RATIO`
 
-For production build:
+## Key API Endpoints
+- `GET /api/coupons` — active, non-expired verified offers (CORS enabled for Chrome extension)
+- `POST /api/coupons` — add manually verified offer (requires auth, `sourceLabel`, `expiryDate`, `terms`)
+- `POST /api/coupons/vote` — 1-vote-per-user Worked / Didn't work feedback
+- `POST /api/clicks` — creates `clicks` record with unique `sub_id` and appends `subid` to tracking URL
+- `POST /api/postback/cuelinks` — verifies `CUELINKS_POSTBACK_SECRET` in constant time; maps `pending → pending`, `validated/payable → confirmed`, `paid → paid`, `rejected → reversed`
+- `GET /api/wallet` & `POST /api/claims` — user cashback balances, transactions, and missing-cashback claims
+- `GET/POST /api/admin/sync` — adapter status, last sync history, and **"Sync offers now"** trigger
+- `GET /api/admin/overview`, `POST /api/admin/stores`, `POST /api/admin/offers`, `PATCH /api/admin/claims/[id]`, `PATCH /api/admin/transactions/[id]`
+
+## Running Local Verification
 ```bash
+npm ci
+npm run lint
+npx tsc --noEmit
+npm test
 npm run build
-npm run start
 ```
 
-## Testing the Ingestion API
-```bash
-curl -X POST https://codepulse-deals.cloud.run/api/coupons/ingest \
-  -H "Content-Type: application/json" \
-  -H "x-ingest-key: <YOUR_CODEPULSE_INGEST_KEY>" \
-  -d '{
-    "feedName": "deal-feed",
-    "rawText": "Swiggy: Flat ₹200 OFF above ₹699 with code FEST200 (HDFC Credit)"
-  }'
-```
-
-## Loading the Chrome Extension
-1. Open `chrome://extensions` and enable **Developer mode**.
-2. Click **Load unpacked** and select `extension/` (or unzip `extension.zip`).
-3. Pin **CodePulse**, visit the live web app once while signed in to sync your saved Cards & UPI wallet, and open it on any supported merchant site.
+## Loading the Chrome Extension (`v2.0.0`)
+1. Download or unzip `extension.zip` (or select `extension/` directly).
+2. Open `chrome://extensions`, enable **Developer mode**, and click **Load unpacked**.
+3. Sign in once on the web app to sync your saved card/UPI filter.

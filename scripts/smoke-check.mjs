@@ -72,6 +72,8 @@ async function main() {
     { method: 'GET', path: '/api/admin/overview', expected: [403] },
     { method: 'POST', path: '/api/admin/stores', expected: [403] },
     { method: 'POST', path: '/api/admin/offers', expected: [403] },
+    { method: 'PATCH', path: '/api/admin/claims/test', expected: [403] },
+    { method: 'PATCH', path: '/api/admin/transactions/test', expected: [403] },
     // Postback must reject missing/wrong secret (401) or unconfigured secret (503)
     { method: 'POST', path: '/api/postback/cuelinks', expected: [401, 503], headers: { 'x-postback-secret': 'wrong-secret' } },
   ];
