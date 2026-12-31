@@ -2,7 +2,7 @@ import { NextRequest } from 'next/server';
 import { getPersistenceInfo, ingestCoupons } from '@/lib/coupon-store';
 import { jsonWithCors, optionsCorsResponse } from '@/lib/cors';
 import { parseRawDealLines } from '@/lib/deal-parser';
-import { verifyRequestUser } from '@/lib/firebase-admin';
+import { isAuthorizedAdmin } from '@/lib/admin-auth';
 import type { CouponCategory, NewCouponPayload } from '@/types/coupon';
 
 const VALID_CATEGORIES = new Set<CouponCategory>([
@@ -57,28 +57,17 @@ export async function GET() {
 }
 
 export async function POST(request: NextRequest) {
-  const configuredKey = process.env.CODEPULSE_INGEST_KEY;
-  const providedKey = request.headers.get('x-ingest-key');
-  const keyAuthorized = Boolean(configuredKey && providedKey && providedKey === configuredKey);
-
-  let ownerId: string | undefined;
-  if (!keyAuthorized) {
-    const user = await verifyRequestUser(request);
-    const adminEmail = process.env.CODEPULSE_ADMIN_EMAIL || 'muhammadzaid83141@gmail.com';
-    const isVerifiedAdmin = Boolean(
-      user && user.email_verified === true && user.email === adminEmail,
+  const auth = await isAuthorizedAdmin(request);
+  if (!auth.ok) {
+    return jsonWithCors(
+      {
+        ok: false,
+        error: 'Unauthorized: requires valid x-ingest-key header or verified admin account.',
+      },
+      403,
     );
-    if (!isVerifiedAdmin) {
-      return jsonWithCors(
-        {
-          ok: false,
-          error: 'Unauthorized: requires valid x-ingest-key header or verified admin account.',
-        },
-        403,
-      );
-    }
-    ownerId = user?.uid;
   }
+  const ownerId = auth.uid;
 
   try {
     const body = (await request.json()) as {

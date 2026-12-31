@@ -1,54 +1,157 @@
 {
   "entities": {
-    "Coupon": {
-      "title": "Coupon",
-      "description": "Public coupon, promo code, or bank offer stored in Firestore and managed exclusively by the backend API.",
+    "Store": {
+      "title": "Store",
+      "description": "Affiliate merchant metadata managed exclusively by the backend Admin SDK.",
       "type": "object",
       "properties": {
-        "id": { "type": "string", "description": "Unique coupon ID", "maxLength": 100 },
-        "platform": { "type": "string", "description": "Merchant name", "maxLength": 80 },
-        "domain": { "type": "string", "description": "Normalized domain name", "maxLength": 120 },
-        "brandInitials": { "type": "string", "description": "2-char monogram", "maxLength": 4 },
-        "brandColor": { "type": "string", "description": "Hex brand color", "maxLength": 20 },
-        "category": { "type": "string", "description": "Offer category", "maxLength": 40 },
-        "title": { "type": "string", "description": "Discount headline", "maxLength": 160 },
-        "description": { "type": "string", "description": "Offer terms and notes", "maxLength": 600 },
-        "code": { "type": "string", "description": "Uppercase promo code", "maxLength": 40 },
-        "discountType": { "type": "string", "description": "flat or percent", "maxLength": 10 },
-        "discountValue": { "type": "number", "description": "Numeric discount amount or percent" },
-        "maxDiscount": { "type": "number", "description": "Optional max discount cap in INR" },
-        "minOrder": { "type": "number", "description": "Minimum cart value in INR" },
-        "currency": { "type": "string", "description": "Currency code (INR)", "maxLength": 8 },
-        "paymentRequirement": { "type": "string", "description": "Required card or UPI instrument or null", "maxLength": 60 },
-        "newUserOnly": { "type": "boolean", "description": "First-order restriction flag" },
-        "offerKind": { "type": "string", "description": "platform, bank, or cashback", "maxLength": 20 },
-        "stackable": { "type": "boolean", "description": "Whether offer stacks with bank/cashback offers" },
-        "stackingNote": { "type": "string", "description": "Optional stacking compatibility note", "maxLength": 200 },
-        "workedCount": { "type": "number", "description": "Verified positive votes count" },
-        "expiredCount": { "type": "number", "description": "Reported expired votes count" },
-        "lastVerifiedAt": { "type": "string", "description": "ISO timestamp of last verification", "maxLength": 40 },
-        "expiryDate": { "type": "string", "description": "Expiry date YYYY-MM-DD", "maxLength": 20 },
-        "source": { "type": "string", "description": "verified or community", "maxLength": 20 },
-        "tags": { "type": "array", "description": "Descriptive tags" },
-        "ownerId": { "type": "string", "description": "UID of submitting user for community codes", "maxLength": 128 }
+        "id": { "type": "string", "description": "Deterministic store ID", "maxLength": 120 },
+        "name": { "type": "string", "description": "Merchant display name", "maxLength": 80 },
+        "slug": { "type": "string", "description": "URL-safe store slug", "maxLength": 80 },
+        "logo_url": { "type": "string", "description": "Optional merchant logo URL", "maxLength": 300 },
+        "website_url": { "type": "string", "description": "Official merchant URL", "maxLength": 300 },
+        "category": { "type": "string", "description": "Store category", "maxLength": 40 },
+        "network": { "type": "string", "description": "cuelinks, admitad, manual, or null", "maxLength": 20 },
+        "campaign_id": { "type": "string", "description": "Affiliate network campaign ID", "maxLength": 80 },
+        "cashback_rate": { "type": "number", "description": "Real confirmed cashback percentage or null" },
+        "status": { "type": "string", "description": "active or inactive", "maxLength": 20 }
       },
-      "required": ["id", "platform", "domain", "category", "title", "code", "discountType", "discountValue", "minOrder", "currency", "newUserOnly", "offerKind", "stackable", "workedCount", "expiredCount", "lastVerifiedAt", "expiryDate", "source", "tags"]
+      "required": ["id", "name", "slug", "website_url", "category", "status"]
     },
-    "CouponVote": {
-      "title": "CouponVote",
-      "description": "Server-only ledger mapping one authenticated user vote per coupon to prevent count spoofing.",
+    "Offer": {
+      "title": "Offer",
+      "description": "Verified coupon or deal keyed by unique {source}_{external_id}.",
       "type": "object",
       "properties": {
-        "couponId": { "type": "string", "description": "Target coupon ID", "maxLength": 100 },
-        "uid": { "type": "string", "description": "Voter Firebase Auth UID", "maxLength": 128 },
-        "vote": { "type": "string", "description": "worked or expired", "maxLength": 12 },
-        "updatedAt": { "type": "string", "description": "ISO timestamp", "maxLength": 40 }
+        "id": { "type": "string", "description": "Unique doc ID: {source}_{external_id}", "maxLength": 160 },
+        "store_id": { "type": "string", "description": "Associated store ID", "maxLength": 120 },
+        "store_name": { "type": "string", "description": "Store display name", "maxLength": 80 },
+        "store_domain": { "type": "string", "description": "Normalized merchant domain", "maxLength": 120 },
+        "category": { "type": "string", "description": "Offer category", "maxLength": 40 },
+        "source": { "type": "string", "description": "cuelinks, admitad, or manual", "maxLength": 20 },
+        "external_id": { "type": "string", "description": "Network or generated external offer ID", "maxLength": 120 },
+        "title": { "type": "string", "description": "Offer headline", "maxLength": 200 },
+        "description": { "type": "string", "description": "Offer description", "maxLength": 1000 },
+        "code": { "type": "string", "description": "Promo code or null when no code needed", "maxLength": 60 },
+        "offer_type": { "type": "string", "description": "coupon or deal", "maxLength": 16 },
+        "tracking_url": { "type": "string", "description": "Affiliate network tracking URL or null", "maxLength": 500 },
+        "landing_url": { "type": "string", "description": "Direct merchant/source URL", "maxLength": 500 },
+        "min_order": { "type": "number", "description": "Minimum order value in INR or null" },
+        "start_date": { "type": "string", "description": "YYYY-MM-DD start date or null", "maxLength": 20 },
+        "end_date": { "type": "string", "description": "YYYY-MM-DD expiry date", "maxLength": 20 },
+        "last_verified_at": { "type": "string", "description": "ISO timestamp of last verification", "maxLength": 40 },
+        "verification_status": { "type": "string", "description": "network_verified, manually_verified, or unverified", "maxLength": 30 },
+        "terms": { "type": "string", "description": "Required terms & conditions", "maxLength": 1200 },
+        "status": { "type": "string", "description": "active or inactive", "maxLength": 16 },
+        "worked_count": { "type": "number", "description": "Positive user feedback count" },
+        "expired_count": { "type": "number", "description": "Negative user feedback count" },
+        "cashback_eligible": { "type": "boolean", "description": "Whether clicks track pending cashback" },
+        "cashback_rate": { "type": "number", "description": "Confirmed cashback rate or null" }
       },
-      "required": ["couponId", "uid", "vote", "updatedAt"]
+      "required": ["id", "store_id", "source", "external_id", "title", "offer_type", "landing_url", "end_date", "last_verified_at", "verification_status", "terms", "status"]
+    },
+    "Click": {
+      "title": "Click",
+      "description": "Authenticated outbound click bound to unique sub_id for postback matching.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Unique click ID (same as sub_id)", "maxLength": 80 },
+        "user_id": { "type": "string", "description": "Firebase Auth UID", "maxLength": 128 },
+        "offer_id": { "type": "string", "description": "Clicked offer ID or null", "maxLength": 160 },
+        "store_id": { "type": "string", "description": "Store ID", "maxLength": 120 },
+        "sub_id": { "type": "string", "description": "Unique affiliate subid parameter", "maxLength": 80 },
+        "tracking_url": { "type": "string", "description": "Redirect URL with appended subid", "maxLength": 600 },
+        "created_at": { "type": "string", "description": "ISO timestamp", "maxLength": 40 }
+      },
+      "required": ["id", "user_id", "store_id", "sub_id", "tracking_url", "created_at"]
+    },
+    "Transaction": {
+      "title": "Transaction",
+      "description": "Affiliate postback transaction keyed by unique {network}_{network_transaction_id}.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Unique doc ID: {network}_{network_transaction_id}", "maxLength": 160 },
+        "network": { "type": "string", "description": "Affiliate network", "maxLength": 20 },
+        "network_transaction_id": { "type": "string", "description": "Network transaction ID", "maxLength": 120 },
+        "click_id": { "type": "string", "description": "Matched click ID or null", "maxLength": 80 },
+        "sub_id": { "type": "string", "description": "Postback sub_id", "maxLength": 80 },
+        "user_id": { "type": "string", "description": "Matched Firebase Auth UID or null", "maxLength": 128 },
+        "sale_amount": { "type": "number", "description": "Order value in INR" },
+        "commission": { "type": "number", "description": "Affiliate commission reported" },
+        "user_cashback": { "type": "number", "description": "Computed user cashback share" },
+        "status": { "type": "string", "description": "pending, confirmed, paid, or reversed", "maxLength": 20 },
+        "created_at": { "type": "string", "description": "ISO timestamp", "maxLength": 40 },
+        "validated_at": { "type": "string", "description": "ISO validation timestamp or null", "maxLength": 40 },
+        "updated_at": { "type": "string", "description": "ISO update timestamp", "maxLength": 40 }
+      },
+      "required": ["id", "network", "network_transaction_id", "sub_id", "sale_amount", "commission", "user_cashback", "status", "created_at", "updated_at"]
+    },
+    "WalletLedger": {
+      "title": "WalletLedger",
+      "description": "Idempotent user cashback ledger keyed by {transaction_id}_{type}.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Unique doc ID: {transaction_id}_{type}", "maxLength": 200 },
+        "user_id": { "type": "string", "description": "Firebase Auth UID", "maxLength": 128 },
+        "transaction_id": { "type": "string", "description": "Parent transaction doc ID", "maxLength": 160 },
+        "amount": { "type": "number", "description": "Signed cashback amount in INR" },
+        "type": { "type": "string", "description": "cashback_pending, cashback_confirmed, cashback_paid, or cashback_reversed", "maxLength": 30 },
+        "created_at": { "type": "string", "description": "ISO timestamp", "maxLength": 40 }
+      },
+      "required": ["id", "user_id", "transaction_id", "amount", "type", "created_at"]
+    },
+    "SyncRun": {
+      "title": "SyncRun",
+      "description": "Audit log for affiliate network sync runs.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Run ID", "maxLength": 80 },
+        "network": { "type": "string", "description": "cuelinks or admitad", "maxLength": 20 },
+        "status": { "type": "string", "description": "success, skipped, or error", "maxLength": 20 },
+        "started_at": { "type": "string", "description": "ISO timestamp", "maxLength": 40 },
+        "finished_at": { "type": "string", "description": "ISO timestamp", "maxLength": 40 },
+        "fetched_count": { "type": "number", "description": "Raw offers returned by network" },
+        "upserted_count": { "type": "number", "description": "Offers upserted" },
+        "deactivated_count": { "type": "number", "description": "Expired/missing offers marked inactive" },
+        "message": { "type": "string", "description": "Status message", "maxLength": 500 }
+      },
+      "required": ["id", "network", "status", "started_at", "finished_at", "fetched_count", "upserted_count", "deactivated_count", "message"]
+    },
+    "CashbackClaim": {
+      "title": "CashbackClaim",
+      "description": "Missing-cashback claim submitted from /wallet.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "Claim ID", "maxLength": 80 },
+        "user_id": { "type": "string", "description": "Firebase Auth UID", "maxLength": 128 },
+        "user_email": { "type": "string", "description": "Claimant email", "maxLength": 160 },
+        "store_name": { "type": "string", "description": "Merchant name", "maxLength": 100 },
+        "order_id": { "type": "string", "description": "Merchant order ID", "maxLength": 100 },
+        "order_date": { "type": "string", "description": "YYYY-MM-DD order date", "maxLength": 20 },
+        "order_amount": { "type": "number", "description": "Order value in INR" },
+        "note": { "type": "string", "description": "Optional note", "maxLength": 600 },
+        "status": { "type": "string", "description": "open, reviewing, resolved, or rejected", "maxLength": 20 },
+        "created_at": { "type": "string", "description": "ISO timestamp", "maxLength": 40 }
+      },
+      "required": ["id", "user_id", "store_name", "order_id", "order_date", "order_amount", "status", "created_at"]
+    },
+    "FeedbackReport": {
+      "title": "FeedbackReport",
+      "description": "User Worked / Didn't work report on an offer.",
+      "type": "object",
+      "properties": {
+        "id": { "type": "string", "description": "{offer_id}_{user_id}", "maxLength": 240 },
+        "offer_id": { "type": "string", "description": "Target offer ID", "maxLength": 160 },
+        "user_id": { "type": "string", "description": "Reporter UID", "maxLength": 128 },
+        "vote": { "type": "string", "description": "worked or expired", "maxLength": 16 },
+        "comment": { "type": "string", "description": "Optional comment or null", "maxLength": 500 },
+        "created_at": { "type": "string", "description": "ISO timestamp", "maxLength": 40 }
+      },
+      "required": ["id", "offer_id", "user_id", "vote", "created_at"]
     },
     "UserPreferences": {
       "title": "UserPreferences",
-      "description": "Private user-owned wallet instruments and global filter preference.",
+      "description": "Private user-owned saved payment instrument filter labels (never card numbers or PINs).",
       "type": "object",
       "properties": {
         "ownerId": { "type": "string", "description": "Owner Firebase Auth UID", "maxLength": 128 },
@@ -60,32 +163,26 @@
     },
     "SavedCoupon": {
       "title": "SavedCoupon",
-      "description": "Per-item bookmarked promo code owned by a user.",
+      "description": "Per-item bookmarked offer owned by a user.",
       "type": "object",
       "properties": {
         "ownerId": { "type": "string", "description": "Owner Firebase Auth UID", "maxLength": 128 },
-        "couponId": { "type": "string", "description": "Bookmarked coupon ID matching document ID", "maxLength": 100 },
+        "couponId": { "type": "string", "description": "Bookmarked offer ID matching document ID", "maxLength": 160 },
         "savedAt": { "type": "string", "description": "Firestore serverTimestamp()" }
       },
       "required": ["ownerId", "couponId", "savedAt"]
     }
   },
   "firestore": {
-    "/coupons/{couponId}": {
-      "schema": "Coupon",
-      "description": "Server-managed catalog of promo codes and bank offers (read/written via backend Admin SDK APIs)"
-    },
-    "/couponVotes/{voteId}": {
-      "schema": "CouponVote",
-      "description": "Server-only per-user vote ledger preventing duplicate or forged voting"
-    },
-    "/userPreferences/{uid}": {
-      "schema": "UserPreferences",
-      "description": "Per-user private saved Cards/UPI wallet and filter toggle"
-    },
-    "/userPreferences/{uid}/saved/{couponId}": {
-      "schema": "SavedCoupon",
-      "description": "Per-item bookmarked promo codes with strict element-level validation"
-    }
+    "/stores/{storeId}": { "schema": "Store", "description": "Server-managed affiliate store directory" },
+    "/offers/{offerId}": { "schema": "Offer", "description": "Unique ({source}_{external_id}) verified offers catalog" },
+    "/clicks/{clickId}": { "schema": "Click", "description": "Tracked outbound clicks bound to sub_id (owner-get only)" },
+    "/transactions/{txId}": { "schema": "Transaction", "description": "Unique ({network}_{network_transaction_id}) postback transactions (owner-get only)" },
+    "/wallet_ledger/{ledgerId}": { "schema": "WalletLedger", "description": "Idempotent ({transaction_id}_{type}) cashback ledger (owner-get only)" },
+    "/sync_runs/{runId}": { "schema": "SyncRun", "description": "Server-only affiliate sync audit history" },
+    "/cashback_claims/{claimId}": { "schema": "CashbackClaim", "description": "Missing-cashback claims (owner-get only)" },
+    "/feedback_reports/{reportId}": { "schema": "FeedbackReport", "description": "Server-only user feedback reports" },
+    "/userPreferences/{uid}": { "schema": "UserPreferences", "description": "Private user card/UPI label filter preferences" },
+    "/userPreferences/{uid}/saved/{couponId}": { "schema": "SavedCoupon", "description": "Private bookmarked offers" }
   }
 }

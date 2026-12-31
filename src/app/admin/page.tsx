@@ -3,6 +3,7 @@
 import {
   AlertCircle,
   CheckCircle2,
+  Copy,
   Loader2,
   Lock,
   LogIn,
@@ -424,6 +425,67 @@ export default function AdminPage() {
             ) : (
               <p className="text-xs text-[var(--text-muted)]">No sync runs recorded yet.</p>
             )}
+          </div>
+
+          <div className="card-surface rounded-2xl p-5 space-y-4">
+            <div className="space-y-1">
+              <h2 className="text-sm font-semibold text-[var(--text-primary)]">
+                Cuelinks Postback &amp; Environment Setup
+              </h2>
+              <p className="text-xs text-[var(--text-secondary)]">
+                Set your API keys directly in Cloud Run environment variables (or local <code className="font-mono">.env</code>) — never paste secrets in chat.
+              </p>
+            </div>
+
+            <div className="space-y-1.5">
+              <p className="text-[11px] font-medium text-[var(--text-secondary)]">Postback URL</p>
+              <div className="flex items-center gap-2">
+                <code className="flex-1 min-w-0 truncate rounded-xl px-3 py-2 text-xs font-mono bg-[var(--surface-elevated)] border border-[var(--surface-border)] text-[var(--text-primary)]">
+                  https://codepulse-deals.cloud.run/api/postback/cuelinks
+                </code>
+                <button
+                  type="button"
+                  onClick={() => {
+                    void navigator.clipboard.writeText('https://codepulse-deals.cloud.run/api/postback/cuelinks');
+                    pushToast('Copied Cuelinks postback URL', 'success');
+                  }}
+                  className="inline-flex items-center gap-1.5 px-3 py-2 rounded-xl text-xs font-semibold bg-[var(--surface-elevated)] border border-[var(--surface-border)] hover:border-emerald-500/40 text-[var(--text-primary)] cursor-pointer shrink-0"
+                >
+                  <Copy className="w-3.5 h-3.5" />
+                  Copy
+                </button>
+              </div>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3 text-xs">
+              <div className="rounded-xl p-3.5 bg-[var(--surface-elevated)] border border-[var(--surface-border)] space-y-1.5">
+                <p className="font-semibold text-[var(--text-primary)]">Required Env Vars</p>
+                <p className="font-mono text-[11px] text-[var(--text-secondary)] leading-relaxed">
+                  CUELINKS_API_KEY<br />
+                  CUELINKS_CHANNEL_ID (optional)<br />
+                  CUELINKS_POSTBACK_SECRET<br />
+                  ADMITAD_API_KEY (future)<br />
+                  ADMITAD_PUBLISHER_ID (future)<br />
+                  CASHBACK_SHARE_RATIO (default 0.5)
+                </p>
+              </div>
+              <div className="rounded-xl p-3.5 bg-[var(--surface-elevated)] border border-[var(--surface-border)] space-y-1.5">
+                <p className="font-semibold text-[var(--text-primary)]">Postback Status Mapping</p>
+                <p className="font-mono text-[11px] text-[var(--text-secondary)] leading-relaxed">
+                  pending → pending<br />
+                  validated / payable → confirmed<br />
+                  paid → paid<br />
+                  rejected / cancelled → reversed
+                </p>
+              </div>
+            </div>
+
+            <div className="space-y-1.5">
+              <p className="text-[11px] font-medium text-[var(--text-secondary)]">Manual / Cron Sync Command</p>
+              <code className="block rounded-xl p-3 text-[11px] font-mono bg-[var(--surface-elevated)] border border-[var(--surface-border)] text-[var(--text-secondary)] overflow-x-auto whitespace-pre">
+                {`curl -X POST https://codepulse-deals.cloud.run/api/admin/sync \\\n  -H "Content-Type: application/json" \\\n  -H "x-ingest-key: <YOUR_CODEPULSE_INGEST_KEY>" \\\n  -d '{"network":"cuelinks"}'`}
+              </code>
+            </div>
           </div>
         </div>
       )}
