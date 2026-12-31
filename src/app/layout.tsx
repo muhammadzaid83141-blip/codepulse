@@ -70,8 +70,21 @@ export default function RootLayout({
     >
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeInitScript }} />
+        <script
+          type="application/ld+json"
+          dangerouslySetInnerHTML={{
+            __html: JSON.stringify({
+              '@context': 'https://schema.org',
+              '@type': 'WebSite',
+              name: 'CodePulse',
+              url: 'https://codepulse-deals.cloud.run',
+              description:
+                'Verified Indian coupon & tracked cashback platform powered by authorized affiliate networks.',
+            }),
+          }}
+        />
       </head>
-      <body className="min-h-full flex flex-col">
+      <body className="min-h-full flex flex-col overflow-x-hidden">
         <AppProvider initialCoupons={[]}>
           <Suspense fallback={<div className="h-16 border-b border-[var(--surface-border)] glass-panel" />}>
             <Navbar />
@@ -79,18 +92,31 @@ export default function RootLayout({
           <main className="flex-1 w-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8">
             {children}
           </main>
-          <footer className="border-t border-[var(--surface-border)] py-5 mt-12">
-            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col sm:flex-row items-center justify-between gap-2 text-xs text-[var(--text-muted)]">
-              <div className="flex items-center gap-2">
-                <span className="inline-block w-2 h-2 rounded-full bg-emerald-500" />
+          <footer className="border-t border-[var(--surface-border)] py-6 mt-12">
+            <div className="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex flex-col md:flex-row items-center justify-between gap-4 text-xs text-[var(--text-muted)]">
+              <div className="flex items-center gap-2 text-center sm:text-left">
+                <span className="inline-block w-2 h-2 rounded-full bg-emerald-500 shrink-0" />
                 <span>
-                  <strong className="text-[var(--text-primary)] font-medium">CodePulse</strong> — Verified Coupons & Bank Offer Engine
+                  <strong className="text-[var(--text-primary)] font-medium">CodePulse</strong> — Verified Coupons &amp; Tracked Cashback
                 </span>
               </div>
-              <div className="flex items-center gap-4">
-                <span>Live success-rate tracking</span>
-                <span>Browser Extension compatible</span>
-              </div>
+              <nav aria-label="Legal navigation" className="flex flex-wrap items-center justify-center gap-x-4 gap-y-2">
+                <a href="/affiliate-disclosure" className="hover:text-[var(--text-primary)] underline-offset-2 hover:underline">
+                  Affiliate Disclosure
+                </a>
+                <a href="/cashback-terms" className="hover:text-[var(--text-primary)] underline-offset-2 hover:underline">
+                  Cashback Terms
+                </a>
+                <a href="/privacy" className="hover:text-[var(--text-primary)] underline-offset-2 hover:underline">
+                  Privacy Policy
+                </a>
+                <a href="/terms" className="hover:text-[var(--text-primary)] underline-offset-2 hover:underline">
+                  Terms
+                </a>
+                <a href="/contact" className="hover:text-[var(--text-primary)] underline-offset-2 hover:underline">
+                  Contact / Grievance
+                </a>
+              </nav>
             </div>
           </footer>
           <SubmitModal />

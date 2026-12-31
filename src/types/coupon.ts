@@ -72,6 +72,19 @@ export interface Coupon {
   noCodeRequired?: boolean;
   tags: string[];
   autoApply?: boolean;
+  // Affiliate / network metadata
+  network?: 'cuelinks' | 'admitad' | 'manual';
+  externalId?: string;
+  storeId?: string;
+  offerType?: 'coupon' | 'deal';
+  trackingUrl?: string | null;
+  landingUrl?: string | null;
+  startDate?: string | null;
+  terms?: string;
+  verificationStatus?: 'network_verified' | 'manually_verified' | 'unverified';
+  cashbackEligible?: boolean;
+  cashbackRate?: number | null;
+  status?: 'active' | 'inactive';
 }
 
 export interface CouponWithMeta extends Coupon {
@@ -118,6 +131,7 @@ export interface NewCouponPayload {
   applicableProduct?: string;
   sourceLabel?: string;
   sourceUrl?: string;
+  terms?: string;
   noCodeRequired?: boolean;
   stackable?: boolean;
   stackingNote?: string;

@@ -15,6 +15,7 @@ import {
   Shield,
   Store,
   Sun,
+  User,
   Wallet,
   X,
   Zap,
@@ -28,9 +29,9 @@ const NAV_ITEMS = [
   { href: '/', label: 'Explore', icon: Search },
   { href: '/stores', label: 'Stores', icon: Store },
   { href: '/analyze', label: 'URL Analyzer', icon: Link2 },
-  { href: '/wallet', label: 'My Wallet', icon: Wallet },
+  { href: '/wallet', label: 'Wallet', icon: Wallet },
   { href: '/saved', label: 'Saved', icon: Bookmark },
-  { href: '/submit', label: 'Submit', icon: Plus },
+  { href: '/profile', label: 'Profile', icon: User },
 ];
 
 export function Navbar() {

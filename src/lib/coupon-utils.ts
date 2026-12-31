@@ -337,3 +337,27 @@ export function computeBestStack(
     reasoning,
   };
 }
+
+export const CATEGORY_SLUG_MAP: Record<string, string> = {
+  shopping: 'Shopping',
+  food: 'Food',
+  'quick-commerce': 'Quick Commerce',
+  travel: 'Travel',
+  fashion: 'Fashion',
+  'tech-saas': 'Tech & SaaS',
+  entertainment: 'Entertainment',
+  gaming: 'Gaming',
+};
+
+export function categoryToSlug(category: string): string {
+  const normalized = category.trim().toLowerCase();
+  for (const [slug, label] of Object.entries(CATEGORY_SLUG_MAP)) {
+    if (label.toLowerCase() === normalized) return slug;
+  }
+  return normalized.replace(/&/g, '').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '');
+}
+
+export function slugToCategory(slug: string): string | null {
+  return CATEGORY_SLUG_MAP[slug.trim().toLowerCase()] ?? null;
+}
+

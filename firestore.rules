@@ -1,32 +1,21 @@
 rules_version = '2';
 
-// Assumed Data Model:
-// 1. Collection coupons (ID: couponId string) -> server-managed catalog of promo codes & bank offers.
-//    Managed strictly by backend Admin SDK API routes.
-// 2. Collection couponVotes (ID: "{couponId}_{uid}") -> server-only vote ledger preventing
-//    duplicate or forged vote counts.
-// 3. Collection userPreferences (ID: uid string) -> private per-user saved payment instruments.
-//    Fields:
-//      - ownerId (string, required, immutable, == request.auth.uid, size 1..128)
-//      - wallet (list of valid payment instrument strings, unique, max 11, required)
-//      - matchWalletOnly (bool, required)
-//      - updatedAt (timestamp, required, == request.time)
-// 4. Subcollection userPreferences/{uid}/saved (ID: couponId string) -> per-item bookmarked coupon docs.
-//    Fields:
-//      - ownerId (string, required, immutable, == request.auth.uid, size 1..128)
-//      - couponId (string, required, immutable, == doc ID, size 1..100)
-//      - savedAt (timestamp, required, == request.time)
+// Assumed Data Model (Affiliate Coupon + Cashback Platform):
+// Server-managed collections (all writes strictly via backend Admin SDK API routes):
+//   - stores/{storeId}
+//   - offers/{offerId}              (unique ID: "{source}_{external_id}")
+//   - clicks/{clickId}              (sub_id bound to user_id)
+//   - transactions/{txId}           (unique ID: "{network}_{network_transaction_id}")
+//   - wallet_ledger/{ledgerId}      (unique ID: "{transaction_id}_{type}")
+//   - sync_runs/{runId}
+//   - cashback_claims/{claimId}
+//   - feedback_reports/{reportId}
+//   - coupons/{couponId}            (legacy collection, purged server-side)
+//   - couponVotes/{voteId}          (transactional vote guard)
 //
-// Access Matrix:
-// - coupons/{couponId}: get/list/create/update/delete -> backend Admin SDK only (client denied).
-// - couponVotes/{voteId}: get/list/create/update/delete -> backend Admin SDK only (client denied).
-// - userPreferences/{uid}:
-//     get/delete: owner only (request.auth.uid == uid)
-//     list: denied (prevents user enumeration)
-//     create/update: owner only, ownerId == request.auth.uid (immutable), strict schema & server timestamp
-// - userPreferences/{uid}/saved/{couponId}:
-//     get/list/delete: owner only (request.auth.uid == uid)
-//     create/update: owner only, ownerId == request.auth.uid, couponId == doc ID, strict schema & server timestamp
+// Client-owned collections:
+//   - userPreferences/{uid}
+//   - userPreferences/{uid}/saved/{offerId}
 
 service cloud.firestore {
   match /databases/{database}/documents {
@@ -94,16 +83,45 @@ service cloud.firestore {
         && data.savedAt == request.time;
     }
 
-    // Server-managed coupon catalog and transactional vote ledger
+    // Strictly server-managed affiliate collections (client writes always denied)
+    match /stores/{storeId} {
+      allow read, write: if false;
+    }
+    match /offers/{offerId} {
+      allow read, write: if false;
+    }
+    match /sync_runs/{runId} {
+      allow read, write: if false;
+    }
+    match /feedback_reports/{reportId} {
+      allow read, write: if false;
+    }
     match /coupons/{couponId} {
       allow read, write: if false;
     }
-
     match /couponVotes/{voteId} {
       allow read, write: if false;
     }
 
-    // Private per-user wallet instruments
+    // Owner-readable, server-written cashback & tracking records
+    match /clicks/{clickId} {
+      allow get: if isAuthenticated() && resource.data.user_id == request.auth.uid;
+      allow list, write: if false;
+    }
+    match /transactions/{txId} {
+      allow get: if isAuthenticated() && resource.data.user_id == request.auth.uid;
+      allow list, write: if false;
+    }
+    match /wallet_ledger/{ledgerId} {
+      allow get: if isAuthenticated() && resource.data.user_id == request.auth.uid;
+      allow list, write: if false;
+    }
+    match /cashback_claims/{claimId} {
+      allow get: if isAuthenticated() && resource.data.user_id == request.auth.uid;
+      allow list, write: if false;
+    }
+
+    // Private per-user payment instrument filter preferences
     match /userPreferences/{userId} {
       allow get, delete: if isOwner(userId);
       allow list: if false;
@@ -115,7 +133,6 @@ service cloud.firestore {
         && request.resource.data.ownerId == request.auth.uid
         && isValidUserPreferences(request.resource.data);
 
-      // Per-item bookmarked coupons subcollection for strict element-level validation
       match /saved/{couponId} {
         allow get, list, delete: if isOwner(userId);
         allow create: if isOwner(userId)

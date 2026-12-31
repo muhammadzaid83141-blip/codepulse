@@ -1,4 +1,5 @@
-import { PLATFORM_DIRECTORY, SEED_COUPONS } from '@/data/coupons';
+import { PLATFORM_DIRECTORY } from '@/data/coupons';
+import { COLLECTIONS, recordFeedbackReport } from '@/lib/affiliate/sync';
 import {
   attachMeta,
   getProductScope,
@@ -7,13 +8,21 @@ import {
   normalizeDomain,
 } from '@/lib/coupon-utils';
 import { getAdminDb } from '@/lib/firebase-admin';
-import type { Coupon, CouponWithMeta, NewCouponPayload, ProductScope, VoteType } from '@/types/coupon';
+import type { OfferRecord } from '@/types/affiliate';
+import type {
+  Coupon,
+  CouponWithMeta,
+  NewCouponPayload,
+  PaymentInstrumentId,
+  ProductScope,
+  VoteType,
+} from '@/types/coupon';
 
-const COUPONS_COLLECTION = 'coupons';
+const LEGACY_COUPONS_COLLECTION = 'coupons';
 const VOTES_COLLECTION = 'couponVotes';
 
 declare global {
-  var __codepulseSeedPromise: Promise<void> | undefined;
+  var __codepulsePurgePromise: Promise<void> | undefined;
 }
 
 function stripUndefined<T extends object>(obj: T): T {
@@ -24,54 +33,136 @@ function stripUndefined<T extends object>(obj: T): T {
   return out as T;
 }
 
-async function ensureSeeded(): Promise<void> {
-  if (!globalThis.__codepulseSeedPromise) {
-    globalThis.__codepulseSeedPromise = (async () => {
+function deriveInitials(name: string): string {
+  const words = name.trim().split(/\s+/).filter(Boolean);
+  if (words.length >= 2) {
+    return `${words[0][0]}${words[1][0]}`.toUpperCase();
+  }
+  return name.slice(0, 2).toUpperCase() || 'CP';
+}
+
+/**
+ * Deletes ALL legacy fake / copied / competitor-scraped docs from the old `coupons`
+ * collection so zero fake codes remain anywhere in Firestore. Never touches
+ * `transactions`, `clicks`, `wallet_ledger`, or `cashback_claims`.
+ */
+async function ensureLegacyPurged(): Promise<void> {
+  if (!globalThis.__codepulsePurgePromise) {
+    globalThis.__codepulsePurgePromise = (async () => {
       const db = getAdminDb();
-      const existingSnap = await db.collection(COUPONS_COLLECTION).select().get();
-      const existingIds = new Set(existingSnap.docs.map((d) => d.id));
-      const seedIds = new Set(SEED_COUPONS.map((c) => c.id));
-
-      // Remove legacy synthetic placeholder docs AND any real-* seed IDs removed during audit.
-      // Preserve user-submitted (comm-*) and feed-ingested (ing-*) offers.
-      const staleIds = existingSnap.docs
-        .map((d) => d.id)
-        .filter((id) => !id.startsWith('comm-') && !id.startsWith('ing-') && !seedIds.has(id));
-
-      for (let i = 0; i < staleIds.length; i += 400) {
-        const delBatch = db.batch();
-        for (const id of staleIds.slice(i, i + 400)) {
-          delBatch.delete(db.collection(COUPONS_COLLECTION).doc(id));
+      const legacySnap = await db.collection(LEGACY_COUPONS_COLLECTION).select().get();
+      if (!legacySnap.empty) {
+        const ids = legacySnap.docs.map((d) => d.id);
+        for (let i = 0; i < ids.length; i += 400) {
+          const batch = db.batch();
+          for (const id of ids.slice(i, i + 400)) {
+            batch.delete(db.collection(LEGACY_COUPONS_COLLECTION).doc(id));
+          }
+          await batch.commit();
         }
-        await delBatch.commit();
       }
 
-      const missing = SEED_COUPONS.filter((c) => !existingIds.has(c.id));
-      if (missing.length === 0) return;
-
-      for (let i = 0; i < missing.length; i += 400) {
+      // Also guard against any legacy non-network/non-manual docs ever landing in `offers`
+      const offersSnap = await db.collection(COLLECTIONS.offers).select().get();
+      const invalidOfferIds = offersSnap.docs
+        .map((d) => d.id)
+        .filter(
+          (id) =>
+            !id.startsWith('cuelinks_') &&
+            !id.startsWith('admitad_') &&
+            !id.startsWith('manual_'),
+        );
+      for (let i = 0; i < invalidOfferIds.length; i += 400) {
         const batch = db.batch();
-        for (const coupon of missing.slice(i, i + 400)) {
-          const ref = db.collection(COUPONS_COLLECTION).doc(coupon.id);
-          batch.set(ref, stripUndefined({ ...coupon }));
+        for (const id of invalidOfferIds.slice(i, i + 400)) {
+          batch.delete(db.collection(COLLECTIONS.offers).doc(id));
         }
         await batch.commit();
       }
     })().catch((err) => {
-      globalThis.__codepulseSeedPromise = undefined;
+      globalThis.__codepulsePurgePromise = undefined;
       throw err;
     });
   }
-  return globalThis.__codepulseSeedPromise;
+  return globalThis.__codepulsePurgePromise;
+}
+
+export function offerRecordToCoupon(offer: OfferRecord): Coupon {
+  const matchedPlatform = PLATFORM_DIRECTORY.find(
+    (p) =>
+      p.domain === normalizeDomain(offer.store_domain) ||
+      p.platform.toLowerCase() === offer.store_name.toLowerCase(),
+  );
+
+  const hasCode = Boolean(offer.code && offer.code.trim());
+  const sourceLabel =
+    offer.source === 'cuelinks'
+      ? 'Cuelinks Verified'
+      : offer.source === 'admitad'
+        ? 'Admitad Verified'
+        : 'Manually Verified';
+
+  const tags: string[] = [
+    offer.verification_status === 'network_verified'
+      ? 'Network Verified'
+      : offer.verification_status === 'manually_verified'
+        ? 'Manually Verified'
+        : 'Unverified',
+  ];
+  if (offer.cashback_eligible) tags.push('Cashback Eligible');
+  if ((offer.min_order ?? 0) <= 0) tags.push('No Min Purchase');
+
+  return stripUndefined({
+    id: offer.id,
+    platform: matchedPlatform?.platform ?? offer.store_name,
+    domain: matchedPlatform?.domain ?? normalizeDomain(offer.store_domain),
+    brandInitials: matchedPlatform?.brandInitials ?? deriveInitials(offer.store_name),
+    brandColor: matchedPlatform?.brandColor ?? '#10B981',
+    category: matchedPlatform?.category ?? offer.category,
+    title: offer.title,
+    description: offer.description || offer.terms,
+    code: hasCode ? offer.code!.toUpperCase() : 'NO-CODE',
+    discountType: offer.discount_type ?? 'flat',
+    discountValue: offer.discount_value ?? 0,
+    maxDiscount: offer.max_discount ?? null,
+    minOrder: Math.max(0, Number(offer.min_order ?? 0)),
+    currency: 'INR' as const,
+    paymentRequirement: null,
+    newUserOnly: false,
+    offerKind: offer.cashback_eligible ? 'cashback' : 'platform',
+    productScope: 'all_products' as ProductScope,
+    stackable: false,
+    workedCount: Number(offer.worked_count) || 0,
+    expiredCount: Number(offer.expired_count) || 0,
+    lastVerifiedAt: offer.last_verified_at,
+    expiryDate: offer.end_date,
+    source: offer.source === 'manual' ? 'community' : 'verified',
+    sourceLabel,
+    sourceUrl: offer.landing_url,
+    noCodeRequired: !hasCode,
+    tags,
+    network: offer.source,
+    externalId: offer.external_id,
+    storeId: offer.store_id,
+    offerType: offer.offer_type,
+    trackingUrl: offer.tracking_url,
+    landingUrl: offer.landing_url,
+    startDate: offer.start_date,
+    terms: offer.terms,
+    verificationStatus: offer.verification_status,
+    cashbackEligible: offer.cashback_eligible,
+    cashbackRate: offer.cashback_rate,
+    status: offer.status,
+  });
 }
 
 export async function getPersistenceInfo() {
-  await ensureSeeded();
+  await ensureLegacyPurged();
   const db = getAdminDb();
-  const snap = await db.collection(COUPONS_COLLECTION).select('domain').get();
+  const snap = await db.collection(COLLECTIONS.offers).where('status', '==', 'active').get();
   const domains = new Set<string>();
   for (const doc of snap.docs) {
-    const d = doc.data()?.domain;
+    const d = doc.data()?.store_domain;
     if (typeof d === 'string') domains.add(d);
   }
   return {
@@ -90,13 +181,19 @@ export async function listCoupons(filters?: {
   noMin?: boolean;
   noBank?: boolean;
 }): Promise<CouponWithMeta[]> {
-  await ensureSeeded();
+  await ensureLegacyPurged();
   const db = getAdminDb();
-  const snapshot = await db.collection(COUPONS_COLLECTION).get();
-  let items: Coupon[] = snapshot.docs.map((d) => ({
-    ...(d.data() as Coupon),
-    id: d.id,
-  }));
+  const snapshot = await db.collection(COLLECTIONS.offers).where('status', '==', 'active').get();
+  const nowMs = Date.now();
+
+  let items: Coupon[] = snapshot.docs
+    .map((d) => ({ ...(d.data() as OfferRecord), id: d.id }))
+    .filter((offer) => {
+      if (!offer.end_date) return false;
+      const expMs = new Date(`${offer.end_date}T23:59:59Z`).getTime();
+      return !Number.isNaN(expMs) && expMs >= nowMs;
+    })
+    .map(offerRecordToCoupon);
 
   if (filters?.domain) {
     const normalized = normalizeDomain(filters.domain);
@@ -140,8 +237,7 @@ export async function listCoupons(filters?: {
         c.title.toLowerCase().includes(q) ||
         c.description.toLowerCase().includes(q) ||
         c.code.toLowerCase().includes(q) ||
-        (c.applicableProduct && c.applicableProduct.toLowerCase().includes(q)) ||
-        (c.paymentRequirement && c.paymentRequirement.toLowerCase().includes(q)) ||
+        (c.terms && c.terms.toLowerCase().includes(q)) ||
         c.tags.some((t) => t.toLowerCase().includes(q)),
     );
   }
@@ -158,289 +254,201 @@ export async function voteOnCoupon(
   id: string,
   vote: VoteType,
   uid: string,
+  comment?: string,
 ): Promise<CouponWithMeta | null> {
-  await ensureSeeded();
+  await ensureLegacyPurged();
   const db = getAdminDb();
-  const couponRef = db.collection(COUPONS_COLLECTION).doc(id);
+  const offerRef = db.collection(COLLECTIONS.offers).doc(id);
   const voteRef = db.collection(VOTES_COLLECTION).doc(`${id}_${uid}`);
 
   const updated = await db.runTransaction(async (tx) => {
-    const couponSnap = await tx.get(couponRef);
-    if (!couponSnap.exists) return null;
+    const offerSnap = await tx.get(offerRef);
+    if (!offerSnap.exists) return null;
 
     const existingVoteSnap = await tx.get(voteRef);
-    const data = couponSnap.data() as Coupon;
-    let workedCount = Number(data.workedCount) || 0;
-    let expiredCount = Number(data.expiredCount) || 0;
-    let lastVerifiedAt = data.lastVerifiedAt;
+    const data = offerSnap.data() as OfferRecord;
+    let workedCount = Number(data.worked_count) || 0;
+    let expiredCount = Number(data.expired_count) || 0;
+    let lastVerifiedAt = data.last_verified_at;
 
     const prevVote = existingVoteSnap.exists
       ? (existingVoteSnap.data()?.vote as VoteType | undefined)
       : undefined;
 
-    if (prevVote === vote) {
-      return { ...data, id: couponSnap.id };
+    if (prevVote !== vote) {
+      if (prevVote === 'worked') workedCount = Math.max(0, workedCount - 1);
+      if (prevVote === 'expired') expiredCount = Math.max(0, expiredCount - 1);
+
+      if (vote === 'worked') {
+        workedCount += 1;
+        lastVerifiedAt = new Date().toISOString();
+      } else {
+        expiredCount += 1;
+      }
+
+      tx.update(offerRef, {
+        worked_count: workedCount,
+        expired_count: expiredCount,
+        last_verified_at: lastVerifiedAt,
+      });
+      tx.set(voteRef, {
+        couponId: id,
+        uid,
+        vote,
+        updatedAt: new Date().toISOString(),
+      });
     }
-
-    if (prevVote === 'worked') workedCount = Math.max(0, workedCount - 1);
-    if (prevVote === 'expired') expiredCount = Math.max(0, expiredCount - 1);
-
-    if (vote === 'worked') {
-      workedCount += 1;
-      lastVerifiedAt = new Date().toISOString();
-    } else {
-      expiredCount += 1;
-    }
-
-    tx.update(couponRef, { workedCount, expiredCount, lastVerifiedAt });
-    tx.set(voteRef, {
-      couponId: id,
-      uid,
-      vote,
-      updatedAt: new Date().toISOString(),
-    });
 
     return {
       ...data,
-      id: couponSnap.id,
-      workedCount,
-      expiredCount,
-      lastVerifiedAt,
-    };
+      id: offerSnap.id,
+      worked_count: workedCount,
+      expired_count: expiredCount,
+      last_verified_at: lastVerifiedAt,
+    } as OfferRecord;
   });
 
-  return updated ? attachMeta(updated) : null;
-}
-
-function deriveInitials(name: string): string {
-  const words = name.trim().split(/\s+/).filter(Boolean);
-  if (words.length >= 2) {
-    return `${words[0][0]}${words[1][0]}`.toUpperCase();
+  if (updated) {
+    await recordFeedbackReport({ offerId: id, userId: uid, vote, comment }).catch(() => {});
   }
-  return name.slice(0, 2).toUpperCase() || 'CP';
+
+  return updated ? attachMeta(offerRecordToCoupon(updated)) : null;
 }
 
-function buildCouponFromPayload(
+export async function createCoupon(
   payload: NewCouponPayload,
-  source: 'community' | 'verified' = 'community',
-  extraTag?: string,
   ownerId?: string,
-): Coupon & { ownerId?: string } {
+): Promise<CouponWithMeta> {
+  await ensureLegacyPurged();
+  const db = getAdminDb();
+
   const matchedPlatform = PLATFORM_DIRECTORY.find(
     (p) =>
       p.platform.toLowerCase() === payload.platform.trim().toLowerCase() ||
       (payload.domain && p.domain === normalizeDomain(payload.domain)),
   );
-
   const rawDomain =
     payload.domain?.trim() ||
     matchedPlatform?.domain ||
     `${payload.platform.trim().toLowerCase().replace(/[^a-z0-9]/g, '')}.com`;
-
   const domain = normalizeDomain(rawDomain);
-  const code = payload.code.trim().toUpperCase();
+  const externalId = `${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 6)}`;
+  const id = `manual_${externalId}`;
+  const cleanCode = payload.noCodeRequired ? null : payload.code.trim().toUpperCase();
+  const nowIso = new Date().toISOString();
 
-  const numMatch = payload.title.match(/(\d+(?:\.\d+)?)\s*%/);
-  const flatMatch = payload.title.match(/₹\s*(\d[\d,]*)/);
-
-  const inferredType = payload.discountType ?? (numMatch ? 'percent' : 'flat');
-  const inferredValue =
-    payload.discountValue ??
-    (numMatch
-      ? Number(numMatch[1])
-      : flatMatch
-        ? Number(flatMatch[1].replace(/,/g, ''))
-        : 100);
-
-  const tags = [source === 'community' ? 'Community Submitted' : 'Ingested Feed'];
-  if (extraTag && !tags.includes(extraTag)) tags.push(extraTag);
-
-  return stripUndefined({
-    id: `${source === 'community' ? 'comm' : 'ing'}-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
-    platform: matchedPlatform?.platform ?? payload.platform.trim(),
-    domain,
-    brandInitials: matchedPlatform?.brandInitials ?? deriveInitials(payload.platform),
-    brandColor: matchedPlatform?.brandColor ?? '#10B981',
+  const offer: OfferRecord = stripUndefined({
+    id,
+    store_id: `store_${(matchedPlatform?.platform || payload.platform).toLowerCase().replace(/[^a-z0-9]+/g, '-')}`,
+    store_name: matchedPlatform?.platform ?? payload.platform.trim(),
+    store_domain: domain,
     category: matchedPlatform?.category ?? payload.category,
+    source: 'manual',
+    external_id: externalId,
     title: payload.title.trim(),
-    description:
-      payload.description?.trim() ||
-      `${source === 'community' ? 'Community-submitted' : 'Feed-ingested'} promo code for ${matchedPlatform?.platform ?? payload.platform.trim()}. Verify after applying at checkout.`,
-    code,
-    discountType: inferredType,
-    discountValue: Number.isFinite(inferredValue) && inferredValue > 0 ? inferredValue : 100,
-    maxDiscount:
-      payload.maxDiscount !== undefined
-        ? payload.maxDiscount
-        : inferredType === 'percent'
-          ? 500
-          : inferredValue,
-    minOrder: Math.max(0, Number(payload.minOrder) || 0),
-    currency: 'INR' as const,
-    paymentRequirement: payload.paymentRequirement ?? null,
-    newUserOnly: Boolean(payload.newUserOnly),
-    offerKind: payload.offerKind ?? (payload.paymentRequirement ? 'bank' : 'platform'),
-    productScope:
-      payload.productScope === 'specific_product' ? 'specific_product' : 'all_products',
-    applicableProduct:
-      payload.productScope === 'specific_product'
-        ? payload.applicableProduct?.trim() || undefined
-        : undefined,
-    stackable: payload.stackable ?? false,
-    stackingNote: payload.stackingNote?.trim() || undefined,
-    workedCount: 0,
-    expiredCount: 0,
-    lastVerifiedAt: new Date().toISOString(),
-    expiryDate: payload.expiryDate,
-    source,
-    tags,
-    ownerId,
+    description: payload.description?.trim() || payload.terms?.trim() || payload.title.trim(),
+    code: cleanCode,
+    offer_type: cleanCode ? 'coupon' : 'deal',
+    tracking_url: null,
+    landing_url: payload.sourceUrl?.trim() || `https://${domain}`,
+    discount_type: payload.discountType ?? null,
+    discount_value: payload.discountValue ?? null,
+    max_discount: payload.maxDiscount ?? null,
+    min_order: Math.max(0, Number(payload.minOrder) || 0),
+    start_date: nowIso.slice(0, 10),
+    end_date: payload.expiryDate,
+    last_verified_at: nowIso,
+    verification_status: 'manually_verified',
+    terms: `${(payload.terms || payload.description || 'Check merchant checkout for eligibility.').trim()}${
+      payload.sourceLabel ? ` (Source: ${payload.sourceLabel.trim()})` : ''
+    }`,
+    status: 'active',
+    worked_count: 0,
+    expired_count: 0,
+    cashback_eligible: false,
+    cashback_rate: null,
+    owner_id: ownerId,
   });
-}
 
-export async function createCoupon(
-  payload: NewCouponPayload,
-  ownerId: string,
-): Promise<CouponWithMeta> {
-  await ensureSeeded();
-  const db = getAdminDb();
-  const created = buildCouponFromPayload(payload, 'community', undefined, ownerId);
-  await db.collection(COUPONS_COLLECTION).doc(created.id).set(stripUndefined(created));
-  return attachMeta(created);
-}
-
-export async function ingestCoupons(
-  payloads: NewCouponPayload[],
-  options?: { feedName?: string; updateExisting?: boolean; ownerId?: string },
-): Promise<{
-  added: CouponWithMeta[];
-  updated: CouponWithMeta[];
-  skipped: Array<{ domain: string; code: string; reason: string }>;
-}> {
-  await ensureSeeded();
-  const db = getAdminDb();
-  const existingSnap = await db.collection(COUPONS_COLLECTION).get();
-  const byKey = new Map<string, Coupon>();
-  for (const doc of existingSnap.docs) {
-    const c = { ...(doc.data() as Coupon), id: doc.id };
-    byKey.set(`${normalizeDomain(c.domain)}::${c.code.toUpperCase()}`, c);
-  }
-
-  const added: CouponWithMeta[] = [];
-  const updated: CouponWithMeta[] = [];
-  const skipped: Array<{ domain: string; code: string; reason: string }> = [];
-  const batch = db.batch();
-  let writes = 0;
-
-  for (const payload of payloads) {
-    const code = payload.code?.trim().toUpperCase();
-    const rawDomain =
-      payload.domain?.trim() ||
-      PLATFORM_DIRECTORY.find((p) => p.platform.toLowerCase() === payload.platform.trim().toLowerCase())
-        ?.domain ||
-      `${payload.platform.trim().toLowerCase().replace(/[^a-z0-9]/g, '')}.com`;
-    const domain = normalizeDomain(rawDomain);
-
-    if (!code || code.length < 3 || !domain) {
-      skipped.push({ domain: domain || 'unknown', code: code || '', reason: 'Missing valid code or domain' });
-      continue;
-    }
-
-    const key = `${domain}::${code}`;
-    const existing = byKey.get(key);
-
-    if (existing) {
-      if (options?.updateExisting) {
-        const nextFields = {
-          title: payload.title.trim() || existing.title,
-          description: payload.description?.trim() || existing.description,
-          minOrder: Math.max(0, Number(payload.minOrder) || existing.minOrder),
-          expiryDate: payload.expiryDate || existing.expiryDate,
-          lastVerifiedAt: new Date().toISOString(),
-        };
-        batch.update(db.collection(COUPONS_COLLECTION).doc(existing.id), nextFields);
-        writes += 1;
-        updated.push(attachMeta({ ...existing, ...nextFields }));
-      } else {
-        skipped.push({ domain, code, reason: 'Duplicate (already exists)' });
-      }
-      continue;
-    }
-
-    const created = buildCouponFromPayload(payload, 'verified', options?.feedName, options?.ownerId);
-    batch.set(db.collection(COUPONS_COLLECTION).doc(created.id), stripUndefined(created));
-    byKey.set(key, created);
-    writes += 1;
-    added.push(attachMeta(created));
-  }
-
-  if (writes > 0) {
-    await batch.commit();
-  }
-
-  return { added, updated, skipped };
+  await db.collection(COLLECTIONS.offers).doc(id).set(offer);
+  return attachMeta(offerRecordToCoupon(offer));
 }
 
 export async function updateCoupon(
   id: string,
-  patch: Partial<
-    Pick<
-      Coupon,
-      | 'title'
-      | 'minOrder'
-      | 'expiryDate'
-      | 'stackable'
-      | 'paymentRequirement'
-      | 'productScope'
-      | 'applicableProduct'
-    >
-  >,
+  patch: {
+    title?: string;
+    minOrder?: number;
+    expiryDate?: string;
+    stackable?: boolean;
+    paymentRequirement?: PaymentInstrumentId | null;
+    productScope?: ProductScope;
+    applicableProduct?: string;
+    status?: 'active' | 'inactive';
+  },
 ): Promise<CouponWithMeta | null> {
-  await ensureSeeded();
+  await ensureLegacyPurged();
   const db = getAdminDb();
-  const ref = db.collection(COUPONS_COLLECTION).doc(id);
+  const ref = db.collection(COLLECTIONS.offers).doc(id);
   const snap = await ref.get();
   if (!snap.exists) return null;
 
-  const updates: Partial<Coupon> = {};
-  if (typeof patch.title === 'string' && patch.title.trim()) {
-    updates.title = patch.title.trim();
-  }
-  if (patch.minOrder !== undefined && Number.isFinite(Number(patch.minOrder))) {
-    updates.minOrder = Math.max(0, Number(patch.minOrder));
+  const updates: Record<string, unknown> = {
+    last_verified_at: new Date().toISOString(),
+  };
+  if (typeof patch.title === 'string' && patch.title.trim()) updates.title = patch.title.trim();
+  if (typeof patch.minOrder === 'number' && Number.isFinite(patch.minOrder)) {
+    updates.min_order = Math.max(0, patch.minOrder);
   }
   if (typeof patch.expiryDate === 'string' && patch.expiryDate.trim()) {
-    updates.expiryDate = patch.expiryDate.trim();
+    updates.end_date = patch.expiryDate.trim();
   }
-  if (typeof patch.stackable === 'boolean') {
-    updates.stackable = patch.stackable;
+  if (patch.status === 'active' || patch.status === 'inactive') {
+    updates.status = patch.status;
   }
-  if (patch.paymentRequirement !== undefined) {
-    updates.paymentRequirement = patch.paymentRequirement || null;
-  }
-  if (patch.productScope === 'all_products' || patch.productScope === 'specific_product') {
-    updates.productScope = patch.productScope;
-    if (patch.productScope === 'all_products') {
-      updates.applicableProduct = '';
-    }
-  }
-  if (typeof patch.applicableProduct === 'string' && patch.applicableProduct.trim()) {
-    updates.applicableProduct = patch.applicableProduct.trim();
-  }
-  updates.lastVerifiedAt = new Date().toISOString();
 
   await ref.update(updates);
-  const merged = { ...(snap.data() as Coupon), ...updates, id: snap.id };
-  return attachMeta(merged);
+  const next = await ref.get();
+  return attachMeta(offerRecordToCoupon({ ...(next.data() as OfferRecord), id: next.id }));
 }
 
 export async function deleteCoupon(id: string): Promise<boolean> {
-  await ensureSeeded();
+  await ensureLegacyPurged();
   const db = getAdminDb();
-  const ref = db.collection(COUPONS_COLLECTION).doc(id);
+  const ref = db.collection(COLLECTIONS.offers).doc(id);
   const snap = await ref.get();
   if (!snap.exists) return false;
   await ref.delete();
   return true;
 }
 
+export async function ingestCoupons(
+  items: NewCouponPayload[],
+  options?: { feedName?: string; updateExisting?: boolean; ownerId?: string },
+) {
+  await ensureLegacyPurged();
+  const added: CouponWithMeta[] = [];
+  const skipped: Array<{ code: string; domain: string; reason: string }> = [];
+
+  for (const item of items) {
+    if (!item.sourceLabel && !options?.feedName) {
+      skipped.push({ code: item.code, domain: item.domain || '', reason: 'Source is required' });
+      continue;
+    }
+    if (!item.expiryDate) {
+      skipped.push({ code: item.code, domain: item.domain || '', reason: 'Expiry date is required' });
+      continue;
+    }
+    if (!item.terms && !item.description) {
+      skipped.push({ code: item.code, domain: item.domain || '', reason: 'Terms are required' });
+      continue;
+    }
+    const created = await createCoupon(
+      { ...item, sourceLabel: item.sourceLabel || options?.feedName },
+      options?.ownerId,
+    );
+    added.push(created);
+  }
+
+  return { added, updated: [] as CouponWithMeta[], skipped };
+}

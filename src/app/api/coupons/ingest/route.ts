@@ -30,25 +30,23 @@ export async function GET() {
       persistence,
       acceptedFormats: {
         structuredBatch: {
-          feedName: 'optional-source-name',
-          updateExisting: false,
+          feedName: 'required-source-name',
           items: [
             {
-              platform: 'Swiggy',
-              domain: 'swiggy.com',
-              category: 'Food',
-              code: 'FEST200',
-              title: 'Flat ₹200 OFF above ₹699',
-              minOrder: 699,
-              paymentRequirement: 'HDFC Credit',
-              expiryDate: '2027-02-28',
-              stackable: true,
+              platform: 'Merchant Name',
+              domain: 'merchant.example',
+              category: 'Shopping',
+              code: '<verified-code-from-network>',
+              title: '<offer-title>',
+              minOrder: 0,
+              expiryDate: 'YYYY-MM-DD',
+              terms: 'Required offer terms & conditions',
             },
           ],
         },
         rawTextFeed: {
-          feedName: 'telegram-deal-scraper',
-          rawText: 'Swiggy: Flat ₹200 OFF above ₹699 with code FEST200 (HDFC Credit)',
+          feedName: 'authorized-feed-name',
+          rawText: 'Merchant: <verified offer text>',
         },
       },
     });

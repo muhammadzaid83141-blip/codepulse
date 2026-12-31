@@ -92,7 +92,7 @@ function detectDiscount(line: string): {
 
 /**
  * Parses unstructured deal snippets (one per line) into structured NewCouponPayload items.
- * Example: "Swiggy: Flat ₹200 OFF above ₹699 with code FEST200 (HDFC Credit)"
+ * Example: "Store: Flat ₹X OFF above ₹Y with code EXAMPLECODE (Payment)"
  */
 export function parseRawDealLines(rawText: string): {
   parsed: NewCouponPayload[];

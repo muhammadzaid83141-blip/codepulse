@@ -1,310 +1,249 @@
 'use client';
 
-import Link from 'next/link';
 import {
   AlertCircle,
-  Archive,
-  BarChart3,
   CheckCircle2,
-  Clock,
-  Download,
   Loader2,
   Lock,
   LogIn,
-  Search,
-  Settings2,
+  MessageSquare,
+  Plus,
+  RefreshCw,
   Shield,
-  ThumbsUp,
+  Store,
   Trash2,
-  Upload,
-  Users,
 } from 'lucide-react';
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useApp } from '@/components/AppProvider';
-import { getExpiryStatus } from '@/lib/coupon-utils';
+import { CATEGORIES } from '@/data/coupons';
+import { formatINR } from '@/lib/coupon-utils';
+import type { AdapterStatus } from '@/lib/affiliate/adapter';
+import type {
+  CashbackClaimRecord,
+  FeedbackReportRecord,
+  OfferRecord,
+  StoreRecord,
+  SyncRunRecord,
+  TransactionRecord,
+} from '@/types/affiliate';
+import type { CouponCategory } from '@/types/coupon';
 
 const ADMIN_EMAIL = 'muhammadzaid83141@gmail.com';
 
-const SAMPLE_RAW = `BigBasket: Flat ₹200 OFF above ₹1499 with code BBWEEKEND (HDFC Credit)
-District: Flat ₹250 OFF above ₹1200 with code DISTLIVE (Axis Credit)
-Domino's India: Flat ₹120 OFF above ₹499 with code DOMFEAST`;
-
-const SAMPLE_JSON = JSON.stringify(
-  [
-    {
-      platform: 'District',
-      domain: 'district.in',
-      category: 'Entertainment',
-      code: 'DISTNIGHT200',
-      title: 'Flat ₹200 OFF Weekend Dining',
-      minOrder: 999,
-      paymentRequirement: 'Axis Credit',
-      expiryDate: '2027-02-28',
-      stackable: true,
-    },
-  ],
-  null,
-  2,
-);
-
-interface IngestResult {
-  summary: {
-    received: number;
-    added: number;
-    updated: number;
-    skipped: number;
-    unparsed: number;
-  };
+interface AdminOverview {
+  networks: AdapterStatus[];
+  stores: StoreRecord[];
+  offers: OfferRecord[];
+  transactions: TransactionRecord[];
+  syncRuns: SyncRunRecord[];
+  claims: CashbackClaimRecord[];
+  feedbackReports: FeedbackReportRecord[];
 }
 
+type AdminTab = 'sync' | 'stores' | 'offers' | 'manual' | 'transactions' | 'reports';
+
 export default function AdminPage() {
-  const { coupons, user, signInWithGoogle, refreshCoupons, pushToast } = useApp();
-
-  const [tab, setTab] = useState<'analytics' | 'manage' | 'ingest'>('analytics');
-  const [nowMs, setNowMs] = useState<number | null>(null);
-  const [manageQuery, setManageQuery] = useState('');
-  const [busyId, setBusyId] = useState<string | null>(null);
-  const [expiryEdits, setExpiryEdits] = useState<Record<string, string>>({});
-  const [exporting, setExporting] = useState<'json' | 'csv' | null>(null);
-
-  const [mode, setMode] = useState<'raw' | 'json'>('raw');
-  const [feedName, setFeedName] = useState('admin-console');
-  const [updateExisting, setUpdateExisting] = useState(false);
-  const [rawText, setRawText] = useState(SAMPLE_RAW);
-  const [jsonText, setJsonText] = useState(SAMPLE_JSON);
-  const [submitting, setSubmitting] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [result, setResult] = useState<IngestResult | null>(null);
-
-  useEffect(() => {
-    const id = window.requestAnimationFrame(() => {
-      setNowMs(Date.now());
-    });
-    return () => window.cancelAnimationFrame(id);
-  }, []);
-
-  const analytics = useMemo(() => {
-    const total = coupons.length;
-    const totalVotes = coupons.reduce((sum, c) => sum + c.totalVotes, 0);
-    const rated = coupons.filter((c) => c.successRate !== null);
-    const avgSuccess =
-      rated.length > 0
-        ? Math.round(rated.reduce((sum, c) => sum + (c.successRate ?? 0), 0) / rated.length)
-        : 0;
-    const community = coupons.filter((c) => c.source === 'community');
-
-    const byCategory = new Map<string, number>();
-    for (const c of coupons) {
-      byCategory.set(c.category, (byCategory.get(c.category) ?? 0) + 1);
-    }
-    const categoryRows = Array.from(byCategory.entries())
-      .sort((a, b) => b[1] - a[1])
-      .map(([category, count]) => ({
-        category,
-        count,
-        percent: total > 0 ? Math.round((count / total) * 100) : 0,
-      }));
-
-    const topVoted = [...coupons]
-      .sort((a, b) => {
-        if (b.workedCount !== a.workedCount) return b.workedCount - a.workedCount;
-        return (b.successRate ?? 0) - (a.successRate ?? 0);
-      })
-      .slice(0, 6);
-
-    const expiringSoon =
-      nowMs === null
-        ? []
-        : coupons
-            .map((c) => ({ coupon: c, expiry: getExpiryStatus(c.expiryDate, nowMs) }))
-            .filter((entry) => entry.expiry.status === 'expired' || entry.expiry.status === 'expiring-soon')
-            .sort((a, b) => a.expiry.daysLeft - b.expiry.daysLeft);
-
-    return {
-      total,
-      totalVotes,
-      avgSuccess,
-      community,
-      categoryRows,
-      topVoted,
-      expiringSoon,
-      platforms: new Set(coupons.map((c) => c.domain)).size,
-    };
-  }, [coupons, nowMs]);
-
-  const managedCoupons = useMemo(() => {
-    const q = manageQuery.trim().toLowerCase();
-    if (!q) return coupons;
-    return coupons.filter(
-      (c) =>
-        c.platform.toLowerCase().includes(q) ||
-        c.code.toLowerCase().includes(q) ||
-        c.domain.toLowerCase().includes(q) ||
-        c.title.toLowerCase().includes(q),
-    );
-  }, [coupons, manageQuery]);
-
+  const { user, signInWithGoogle, refreshCoupons, pushToast } = useApp();
   const isAdmin = Boolean(user && user.email === ADMIN_EMAIL);
 
-  const handleExport = async (format: 'json' | 'csv') => {
-    if (!user) return;
-    setExporting(format);
+  const [tab, setTab] = useState<AdminTab>('sync');
+  const [overview, setOverview] = useState<AdminOverview | null>(null);
+  const [loading, setLoading] = useState(false);
+  const [syncing, setSyncing] = useState<string | null>(null);
+  const [syncBanner, setSyncBanner] = useState<string | null>(null);
+
+  // Manual Offer Form (strictly requires source + expiry + terms)
+  const [mStoreName, setMStoreName] = useState('');
+  const [mStoreDomain, setMStoreDomain] = useState('');
+  const [mCategory, setMCategory] = useState<CouponCategory>('Shopping');
+  const [mTitle, setMTitle] = useState('');
+  const [mCode, setMCode] = useState('');
+  const [mOfferType, setMOfferType] = useState<'coupon' | 'deal'>('coupon');
+  const [mMinOrder, setMMinOrder] = useState('0');
+  const [mEndDate, setMEndDate] = useState('');
+  const [mSourceLabel, setMSourceLabel] = useState('');
+  const [mSourceUrl, setMSourceUrl] = useState('');
+  const [mTrackingUrl, setMTrackingUrl] = useState('');
+  const [mTerms, setMTerms] = useState('');
+  const [mBusy, setMBusy] = useState(false);
+  const [mError, setMError] = useState<string | null>(null);
+
+  // Store Form
+  const [sName, setSName] = useState('');
+  const [sUrl, setSUrl] = useState('');
+  const [sCategory, setSCategory] = useState<CouponCategory>('Shopping');
+  const [sCashbackRate, setSCashbackRate] = useState('');
+  const [sBusy, setSBusy] = useState(false);
+
+  const loadOverview = useCallback(async () => {
+    if (!user || user.email !== ADMIN_EMAIL) return;
+    setLoading(true);
     try {
       const idToken = await user.getIdToken();
-      const res = await fetch(`/api/coupons/export?format=${format}`, {
+      const res = await fetch('/api/admin/overview', {
         headers: { Authorization: `Bearer ${idToken}` },
+        cache: 'no-store',
       });
-      if (!res.ok) {
-        pushToast(`Export failed (${res.status})`, 'error');
-        return;
+      if (res.ok) {
+        setOverview((await res.json()) as AdminOverview);
       }
-      const blob = await res.blob();
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `codepulse-coupons-${new Date().toISOString().slice(0, 10)}.${format}`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      URL.revokeObjectURL(url);
-      pushToast(`Downloaded ${format.toUpperCase()} backup`, 'success');
     } catch {
-      pushToast('Network error while exporting backup', 'error');
+      // ignore transient errors
     } finally {
-      setExporting(null);
+      setLoading(false);
     }
-  };
+  }, [user]);
 
-  const handleUpdateExpiry = async (id: string, expiryDate: string, label: string) => {
+  useEffect(() => {
+    if (!isAdmin) return;
+    const id = window.requestAnimationFrame(() => {
+      void loadOverview();
+    });
+    return () => window.cancelAnimationFrame(id);
+  }, [isAdmin, loadOverview]);
+
+  const handleSyncNow = async (network: 'cuelinks' | 'admitad') => {
     if (!user) return;
-    setBusyId(id);
+    setSyncing(network);
+    setSyncBanner(null);
     try {
       const idToken = await user.getIdToken();
-      const res = await fetch(`/api/coupons/${encodeURIComponent(id)}`, {
-        method: 'PATCH',
-        headers: {
-          'Content-Type': 'application/json',
-          Authorization: `Bearer ${idToken}`,
-        },
-        body: JSON.stringify({ expiryDate }),
-      });
-      if (!res.ok) {
-        pushToast('Failed to update coupon', 'error');
-        return;
-      }
-      await refreshCoupons();
-      pushToast(label, 'success');
-    } catch {
-      pushToast('Network error while updating coupon', 'error');
-    } finally {
-      setBusyId(null);
-    }
-  };
-
-  const handleDeleteCoupon = async (id: string, code: string) => {
-    if (!user) return;
-    setBusyId(id);
-    try {
-      const idToken = await user.getIdToken();
-      const res = await fetch(`/api/coupons/${encodeURIComponent(id)}`, {
-        method: 'DELETE',
-        headers: { Authorization: `Bearer ${idToken}` },
-      });
-      if (!res.ok) {
-        pushToast('Failed to delete coupon', 'error');
-        return;
-      }
-      await refreshCoupons();
-      pushToast(`Deleted ${code}`, 'info');
-    } catch {
-      pushToast('Network error while deleting coupon', 'error');
-    } finally {
-      setBusyId(null);
-    }
-  };
-
-  const handleIngest = async (e: React.FormEvent) => {
-    e.preventDefault();
-    setError(null);
-    setResult(null);
-    if (!user) return;
-
-    let body: Record<string, unknown>;
-    if (mode === 'raw') {
-      if (!rawText.trim()) {
-        setError('Paste at least one deal line to ingest.');
-        return;
-      }
-      body = {
-        feedName: feedName.trim() || 'admin-console',
-        updateExisting,
-        rawText,
-      };
-    } else {
-      try {
-        const parsed = JSON.parse(jsonText);
-        if (!Array.isArray(parsed)) {
-          setError('JSON payload must be an array of coupon objects.');
-          return;
-        }
-        body = {
-          feedName: feedName.trim() || 'admin-console',
-          updateExisting,
-          items: parsed,
-        };
-      } catch {
-        setError('Invalid JSON syntax. Please check your array format.');
-        return;
-      }
-    }
-
-    setSubmitting(true);
-    try {
-      const idToken = await user.getIdToken();
-      const res = await fetch('/api/coupons/ingest', {
+      const res = await fetch('/api/admin/sync', {
         method: 'POST',
         headers: {
           'Content-Type': 'application/json',
           Authorization: `Bearer ${idToken}`,
         },
-        body: JSON.stringify(body),
+        body: JSON.stringify({ network }),
+      });
+      const data = await res.json();
+      setSyncBanner(data.run?.message || data.error || 'Sync finished.');
+      pushToast(
+        data.run?.status === 'success'
+          ? `Synced ${data.run.upserted_count} offers from ${network}`
+          : data.run?.message || 'Sync skipped/failed',
+        data.run?.status === 'success' ? 'success' : 'info',
+      );
+      await Promise.all([loadOverview(), refreshCoupons()]);
+    } catch {
+      setSyncBanner('Network error while triggering sync.');
+    } finally {
+      setSyncing(null);
+    }
+  };
+
+  const handleCreateManualOffer = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!user) return;
+    setMError(null);
+
+    if (!mSourceLabel.trim() || !mEndDate.trim() || !mTerms.trim()) {
+      setMError('Manual offers strictly require Source, Expiry Date, and Terms.');
+      return;
+    }
+
+    setMBusy(true);
+    try {
+      const idToken = await user.getIdToken();
+      const res = await fetch('/api/admin/offers', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${idToken}`,
+        },
+        body: JSON.stringify({
+          store_name: mStoreName.trim(),
+          store_domain: mStoreDomain.trim(),
+          category: mCategory,
+          title: mTitle.trim(),
+          code: mCode.trim() || null,
+          offer_type: mOfferType,
+          min_order: Number(mMinOrder) || 0,
+          end_date: mEndDate.trim(),
+          source_label: mSourceLabel.trim(),
+          source_url: mSourceUrl.trim() || undefined,
+          tracking_url: mTrackingUrl.trim() || null,
+          terms: mTerms.trim(),
+          cashback_eligible: Boolean(mTrackingUrl.trim()),
+        }),
       });
       const data = await res.json();
       if (!res.ok || !data.ok) {
-        setError(data.error || `Request failed (${res.status}).`);
+        setMError(data.error || 'Failed to add manual offer.');
         return;
       }
-      setResult(data as IngestResult);
-      await refreshCoupons();
-      pushToast(
-        `Ingested: ${data.summary.added} added, ${data.summary.updated} updated, ${data.summary.skipped} skipped`,
-        'success',
-      );
+      pushToast('Added manually verified offer!', 'success');
+      setMTitle('');
+      setMCode('');
+      setMTerms('');
+      setMSourceLabel('');
+      setMSourceUrl('');
+      setMTrackingUrl('');
+      setMEndDate('');
+      await Promise.all([loadOverview(), refreshCoupons()]);
     } catch {
-      setError('Network error while ingesting offers.');
+      setMError('Network error while creating manual offer.');
     } finally {
-      setSubmitting(false);
+      setMBusy(false);
+    }
+  };
+
+  const handleSaveStore = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!user || !sName.trim() || !sUrl.trim()) return;
+    setSBusy(true);
+    try {
+      const idToken = await user.getIdToken();
+      const res = await fetch('/api/admin/stores', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          Authorization: `Bearer ${idToken}`,
+        },
+        body: JSON.stringify({
+          name: sName.trim(),
+          website_url: sUrl.trim(),
+          category: sCategory,
+          cashback_rate: sCashbackRate.trim() ? Number(sCashbackRate) : null,
+        }),
+      });
+      if (res.ok) {
+        pushToast(`Saved store ${sName}`, 'success');
+        setSName('');
+        setSUrl('');
+        setSCashbackRate('');
+        await loadOverview();
+      }
+    } finally {
+      setSBusy(false);
+    }
+  };
+
+  const handleDeleteOffer = async (id: string) => {
+    if (!user) return;
+    const idToken = await user.getIdToken();
+    const res = await fetch(`/api/coupons/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+      headers: { Authorization: `Bearer ${idToken}` },
+    });
+    if (res.ok) {
+      pushToast('Offer deleted', 'info');
+      await Promise.all([loadOverview(), refreshCoupons()]);
     }
   };
 
   if (!user) {
     return (
       <div className="max-w-lg mx-auto card-surface rounded-2xl p-8 text-center space-y-4">
-        <div className="w-12 h-12 rounded-2xl bg-[var(--surface-elevated)] border border-[var(--surface-border)] flex items-center justify-center mx-auto">
-          <Lock className="w-5 h-5 text-emerald-500" />
-        </div>
-        <div className="space-y-1">
-          <h1 className="text-xl font-semibold text-[var(--text-primary)]">
-            Admin Console
-          </h1>
-          <p className="text-xs text-[var(--text-secondary)]">
-            Sign in with the verified workspace owner account to manage offers, view analytics, export backups, and bulk-import promo feeds.
-          </p>
-        </div>
+        <Lock className="w-6 h-6 text-emerald-500 mx-auto" />
+        <h1 className="text-xl font-semibold text-[var(--text-primary)]">Admin Console</h1>
+        <p className="text-xs text-[var(--text-secondary)]">
+          Sign in with the verified admin Google account to manage Cuelinks/Admitad sync, stores, offers, transactions, and claims.
+        </p>
         <button
           type="button"
           onClick={() => void signInWithGoogle()}
-          className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-zinc-950 text-sm font-semibold cursor-pointer"
+          className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-500 text-zinc-950 text-sm font-semibold cursor-pointer"
         >
           <LogIn className="w-4 h-4" />
           Sign in with Google
@@ -315,453 +254,340 @@ export default function AdminPage() {
 
   if (!isAdmin) {
     return (
-      <div className="max-w-lg mx-auto card-surface rounded-2xl p-8 text-center space-y-3">
-        <div className="w-12 h-12 rounded-2xl bg-rose-500/12 border border-rose-500/25 flex items-center justify-center mx-auto">
-          <Shield className="w-5 h-5 text-rose-500" />
-        </div>
-        <h1 className="text-xl font-semibold text-[var(--text-primary)]">
-          Access Restricted
-        </h1>
+      <div className="max-w-lg mx-auto card-surface rounded-2xl p-8 text-center space-y-2">
+        <Shield className="w-6 h-6 text-rose-500 mx-auto" />
+        <h1 className="text-xl font-semibold text-[var(--text-primary)]">Access Restricted</h1>
         <p className="text-xs text-[var(--text-secondary)]">
-          Signed in as <strong className="font-mono">{user.email}</strong>. This console is limited to the verified admin account.
+          Signed in as <strong className="font-mono">{user.email}</strong>. Admin access required.
         </p>
       </div>
     );
   }
 
-  const addDaysIso = (days: number) =>
-    new Date(Date.now() + days * 86_400_000).toISOString().slice(0, 10);
+  const inputCls =
+    'w-full rounded-xl px-3 py-2 text-xs bg-[var(--surface-elevated)] border border-[var(--surface-border)] text-[var(--text-primary)] focus:outline-none focus:border-emerald-500/60';
 
   return (
     <div className="space-y-6">
-      <section className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
-        <div className="space-y-1.5">
+      <div className="flex flex-col lg:flex-row lg:items-end justify-between gap-4">
+        <div className="space-y-1">
           <h1 className="text-2xl sm:text-3xl font-semibold tracking-tight text-[var(--text-primary)] flex items-center gap-2.5">
             <Shield className="w-6 h-6 text-emerald-500" />
             Admin Console
           </h1>
-          <p className="text-sm text-[var(--text-secondary)]">
-            Analytics, offer expiry/archive controls, JSON/CSV backups, and bulk deal ingestion.
+          <p className="text-xs sm:text-sm text-[var(--text-secondary)]">
+            Affiliate sync status, stores, offers, manual verified add, transactions, claims &amp; feedback reports.
           </p>
         </div>
 
-        <div className="flex items-center gap-2 flex-wrap">
-          <button
-            type="button"
-            disabled={exporting !== null}
-            onClick={() => void handleExport('json')}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium card-surface text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer disabled:opacity-60"
-          >
-            <Download className="w-3.5 h-3.5" />
-            {exporting === 'json' ? 'Exporting...' : 'Export JSON'}
-          </button>
-          <button
-            type="button"
-            disabled={exporting !== null}
-            onClick={() => void handleExport('csv')}
-            className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-medium card-surface text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer disabled:opacity-60"
-          >
-            <Download className="w-3.5 h-3.5" />
-            {exporting === 'csv' ? 'Exporting...' : 'Export CSV'}
-          </button>
-
-          <div className="inline-flex rounded-xl p-1 bg-[var(--surface-elevated)] border border-[var(--surface-border)]">
-            {[
-              { id: 'analytics', label: 'Analytics', icon: BarChart3 },
-              { id: 'manage', label: 'Manage Offers', icon: Settings2 },
-              { id: 'ingest', label: 'Deal Ingest', icon: Upload },
-            ].map(({ id, label, icon: Icon }) => (
-              <button
-                key={id}
-                type="button"
-                onClick={() => setTab(id as 'analytics' | 'manage' | 'ingest')}
-                className={`inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
-                  tab === id
-                    ? 'bg-emerald-500 text-zinc-950'
-                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                }`}
-              >
-                <Icon className="w-3.5 h-3.5" />
-                {label}
-              </button>
-            ))}
-          </div>
-        </div>
-      </section>
-
-      {tab === 'analytics' && (
-        <div className="space-y-6">
-          <section className="grid grid-cols-2 lg:grid-cols-5 gap-3">
-            {[
-              { label: 'Active Offers', value: analytics.total, accent: 'text-[var(--text-primary)]' },
-              { label: 'Platforms', value: analytics.platforms, accent: 'text-[var(--text-primary)]' },
-              { label: 'Avg Success', value: `${analytics.avgSuccess}%`, accent: 'text-emerald-600 dark:text-emerald-400' },
-              { label: 'Total Votes', value: analytics.totalVotes.toLocaleString('en-IN'), accent: 'text-[var(--text-primary)]' },
-              { label: 'Expiring ≤14d', value: analytics.expiringSoon.length, accent: 'text-amber-600 dark:text-amber-400' },
-            ].map((kpi) => (
-              <div key={kpi.label} className="card-surface rounded-2xl p-4 space-y-1">
-                <p className="text-[11px] text-[var(--text-muted)]">{kpi.label}</p>
-                <p className={`text-2xl font-mono font-bold tabular-nums ${kpi.accent}`}>
-                  {kpi.value}
-                </p>
-              </div>
-            ))}
-          </section>
-
-          <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-            <section className="lg:col-span-5 card-surface rounded-2xl p-5 space-y-4">
-              <h2 className="text-sm font-semibold text-[var(--text-primary)] flex items-center gap-2">
-                <BarChart3 className="w-4 h-4 text-emerald-500" />
-                Offers by Category
-              </h2>
-              <div className="space-y-3">
-                {analytics.categoryRows.map((row) => (
-                  <div key={row.category} className="space-y-1">
-                    <div className="flex items-center justify-between text-xs">
-                      <span className="text-[var(--text-primary)] font-medium">{row.category}</span>
-                      <span className="font-mono text-[var(--text-muted)] tabular-nums">
-                        {row.count} ({row.percent}%)
-                      </span>
-                    </div>
-                    <div className="h-2 rounded-full bg-[var(--surface-elevated)] overflow-hidden">
-                      <div
-                        className="h-full rounded-full bg-emerald-500 transition-all duration-300"
-                        style={{ width: `${Math.max(4, row.percent)}%` }}
-                      />
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </section>
-
-            <section className="lg:col-span-7 card-surface rounded-2xl p-5 space-y-4">
-              <h2 className="text-sm font-semibold text-[var(--text-primary)] flex items-center gap-2">
-                <ThumbsUp className="w-4 h-4 text-emerald-500" />
-                Top Verified Codes
-              </h2>
-              <div className="divide-y divide-[var(--surface-border)]">
-                {analytics.topVoted.map((c) => (
-                  <div key={c.id} className="py-2.5 flex items-center justify-between gap-3 text-xs">
-                    <div className="min-w-0">
-                      <div className="flex items-center gap-2">
-                        <Link
-                          href={`/store/${encodeURIComponent(c.domain)}`}
-                          className="font-semibold text-[var(--text-primary)] hover:text-emerald-500 truncate"
-                        >
-                          {c.platform}
-                        </Link>
-                        <code className="font-mono text-[11px] px-1.5 py-0.5 rounded bg-[var(--surface-elevated)] border border-[var(--surface-border)] text-[var(--text-secondary)]">
-                          {c.code}
-                        </code>
-                      </div>
-                      <p className="text-[var(--text-muted)] truncate mt-0.5">{c.title}</p>
-                    </div>
-                    <div className="text-right shrink-0 font-mono tabular-nums">
-                      <div className="text-emerald-600 dark:text-emerald-400 font-semibold">
-                        {c.successRate ?? '—'}%
-                      </div>
-                      <div className="text-[10px] text-[var(--text-muted)]">
-                        {c.workedCount} worked
-                      </div>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            </section>
-          </div>
-
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-            <section className="card-surface rounded-2xl p-5 space-y-3">
-              <h2 className="text-sm font-semibold text-[var(--text-primary)] flex items-center gap-2">
-                <Clock className="w-4 h-4 text-amber-500" />
-                Expiring Soon / Expired Watchlist ({analytics.expiringSoon.length})
-              </h2>
-              {analytics.expiringSoon.length > 0 ? (
-                <div className="divide-y divide-[var(--surface-border)]">
-                  {analytics.expiringSoon.slice(0, 6).map(({ coupon, expiry }) => (
-                    <div key={coupon.id} className="py-2 flex items-center justify-between gap-2 text-xs">
-                      <div className="min-w-0">
-                        <span className="font-medium text-[var(--text-primary)]">{coupon.platform}</span>
-                        <code className="ml-2 font-mono text-[11px] text-[var(--text-muted)]">{coupon.code}</code>
-                      </div>
-                      <span
-                        className={`px-2 py-0.5 rounded-md font-medium shrink-0 tabular-nums ${
-                          expiry.status === 'expired'
-                            ? 'bg-rose-500/12 text-rose-600 dark:text-rose-400'
-                            : 'bg-amber-500/12 text-amber-700 dark:text-amber-300'
-                        }`}
-                      >
-                        {expiry.label}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <p className="text-xs text-[var(--text-muted)] py-4 text-center">
-                  All offers have more than 14 days remaining.
-                </p>
-              )}
-            </section>
-
-            <section className="card-surface rounded-2xl p-5 space-y-3">
-              <h2 className="text-sm font-semibold text-[var(--text-primary)] flex items-center gap-2">
-                <Users className="w-4 h-4 text-amber-500" />
-                Community Submissions ({analytics.community.length})
-              </h2>
-              {analytics.community.length > 0 ? (
-                <div className="divide-y divide-[var(--surface-border)]">
-                  {analytics.community.slice(0, 6).map((c) => (
-                    <div key={c.id} className="py-2 flex items-center justify-between gap-2 text-xs">
-                      <div className="min-w-0">
-                        <span className="font-medium text-[var(--text-primary)]">{c.platform}</span>
-                        <code className="ml-2 font-mono text-[11px] text-[var(--text-muted)]">{c.code}</code>
-                        <p className="text-[11px] text-[var(--text-muted)] truncate">{c.title}</p>
-                      </div>
-                      <span className="font-mono text-[11px] text-[var(--text-secondary)] shrink-0">
-                        {c.successRate === null ? 'Unverified' : `${c.successRate}%`}
-                      </span>
-                    </div>
-                  ))}
-                </div>
-              ) : (
-                <p className="text-xs text-[var(--text-muted)] py-4 text-center">
-                  No community-submitted offers yet.
-                </p>
-              )}
-            </section>
-          </div>
-        </div>
-      )}
-
-      {tab === 'manage' && (
-        <section className="card-surface rounded-2xl p-5 space-y-4">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="relative flex-1 max-w-md">
-              <Search className="w-4 h-4 text-[var(--text-muted)] absolute left-3 top-1/2 -translate-y-1/2" />
-              <input
-                type="text"
-                value={manageQuery}
-                onChange={(e) => setManageQuery(e.target.value)}
-                placeholder="Filter by brand, domain, or promo code..."
-                className="w-full rounded-xl pl-9 pr-3 py-2 text-xs bg-[var(--surface-elevated)] border border-[var(--surface-border)] text-[var(--text-primary)] focus:outline-none focus:border-emerald-500/60"
-              />
-            </div>
-            <span className="text-xs font-mono text-[var(--text-muted)] tabular-nums">
-              {managedCoupons.length} offers
-            </span>
-          </div>
-
-          <div className="divide-y divide-[var(--surface-border)] max-h-[600px] overflow-y-auto pr-1">
-            {managedCoupons.map((c) => {
-              const editDate = expiryEdits[c.id] ?? c.expiryDate;
-              const busy = busyId === c.id;
-              return (
-                <div
-                  key={c.id}
-                  className="py-3 flex flex-col lg:flex-row lg:items-center justify-between gap-3 text-xs"
-                >
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center gap-2 flex-wrap">
-                      <span className="font-semibold text-[var(--text-primary)]">{c.platform}</span>
-                      <code className="font-mono text-[11px] px-1.5 py-0.5 rounded bg-[var(--surface-elevated)] border border-[var(--surface-border)]">
-                        {c.code}
-                      </code>
-                      <span className="text-[11px] text-[var(--text-muted)]">{c.domain}</span>
-                    </div>
-                    <p className="text-[var(--text-secondary)] truncate mt-0.5">{c.title}</p>
-                  </div>
-
-                  <div className="flex items-center gap-2 flex-wrap shrink-0">
-                    <input
-                      type="date"
-                      value={editDate}
-                      onChange={(e) =>
-                        setExpiryEdits((prev) => ({ ...prev, [c.id]: e.target.value }))
-                      }
-                      aria-label={`Expiry date for ${c.code}`}
-                      className="rounded-lg px-2 py-1 text-[11px] font-mono bg-[var(--surface-elevated)] border border-[var(--surface-border)] text-[var(--text-primary)]"
-                    />
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() => void handleUpdateExpiry(c.id, editDate, `Updated expiry for ${c.code}`)}
-                      className="px-2.5 py-1 rounded-lg bg-emerald-500/15 border border-emerald-500/35 text-emerald-700 dark:text-emerald-300 font-semibold cursor-pointer disabled:opacity-50"
-                    >
-                      Save
-                    </button>
-                    <button
-                      type="button"
-                      disabled={busy}
-                      onClick={() =>
-                        void handleUpdateExpiry(c.id, addDaysIso(30), `Extended ${c.code} by +30d`)
-                      }
-                      className="px-2 py-1 rounded-lg border border-[var(--surface-border)] text-[var(--text-secondary)] hover:text-[var(--text-primary)] cursor-pointer disabled:opacity-50"
-                    >
-                      +30d
-                    </button>
-                    <button
-                      type="button"
-                      disabled={busy}
-                      title="Archive (mark expired yesterday)"
-                      onClick={() =>
-                        void handleUpdateExpiry(c.id, addDaysIso(-1), `Archived ${c.code}`)
-                      }
-                      className="p-1.5 rounded-lg border border-[var(--surface-border)] text-amber-600 dark:text-amber-400 hover:border-amber-500/40 cursor-pointer disabled:opacity-50"
-                    >
-                      <Archive className="w-3.5 h-3.5" />
-                    </button>
-                    <button
-                      type="button"
-                      disabled={busy}
-                      title={`Delete ${c.code}`}
-                      onClick={() => void handleDeleteCoupon(c.id, c.code)}
-                      className="p-1.5 rounded-lg border border-[var(--surface-border)] text-rose-600 dark:text-rose-400 hover:border-rose-500/40 cursor-pointer disabled:opacity-50"
-                    >
-                      <Trash2 className="w-3.5 h-3.5" />
-                    </button>
-                  </div>
-                </div>
-              );
-            })}
-          </div>
-        </section>
-      )}
-
-      {tab === 'ingest' && (
-        <form onSubmit={handleIngest} className="card-surface rounded-2xl p-5 sm:p-6 space-y-4 max-w-4xl">
-          <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-3">
-            <div className="inline-flex rounded-xl p-1 bg-[var(--surface-elevated)] border border-[var(--surface-border)] self-start">
-              <button
-                type="button"
-                onClick={() => setMode('raw')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
-                  mode === 'raw'
-                    ? 'bg-emerald-500 text-zinc-950'
-                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                }`}
-              >
-                Raw Deal Text
-              </button>
-              <button
-                type="button"
-                onClick={() => setMode('json')}
-                className={`px-3 py-1.5 rounded-lg text-xs font-semibold transition-colors cursor-pointer ${
-                  mode === 'json'
-                    ? 'bg-emerald-500 text-zinc-950'
-                    : 'text-[var(--text-secondary)] hover:text-[var(--text-primary)]'
-                }`}
-              >
-                JSON Batch
-              </button>
-            </div>
-
-            <div className="flex items-center gap-3 flex-wrap">
-              <input
-                type="text"
-                value={feedName}
-                onChange={(e) => setFeedName(e.target.value)}
-                placeholder="Feed tag"
-                aria-label="Feed source name"
-                className="w-36 rounded-lg px-2.5 py-1.5 text-xs font-mono bg-[var(--surface-elevated)] border border-[var(--surface-border)] text-[var(--text-primary)] focus:outline-none focus:border-emerald-500/60"
-              />
-              <label className="inline-flex items-center gap-1.5 text-xs text-[var(--text-secondary)] cursor-pointer select-none">
-                <input
-                  type="checkbox"
-                  checked={updateExisting}
-                  onChange={(e) => setUpdateExisting(e.target.checked)}
-                  className="accent-emerald-500 w-3.5 h-3.5"
-                />
-                Update duplicates
-              </label>
-            </div>
-          </div>
-
-          {mode === 'raw' ? (
-            <div className="space-y-1.5">
-              <label htmlFor="raw-deal-input" className="text-xs font-medium text-[var(--text-secondary)]">
-                One deal snippet per line
-              </label>
-              <textarea
-                id="raw-deal-input"
-                rows={8}
-                value={rawText}
-                onChange={(e) => setRawText(e.target.value)}
-                className="w-full rounded-xl p-3.5 text-xs font-mono bg-[var(--surface-elevated)] border border-[var(--surface-border)] text-[var(--text-primary)] focus:outline-none focus:border-emerald-500/60 leading-relaxed"
-              />
-            </div>
-          ) : (
-            <div className="space-y-1.5">
-              <label htmlFor="json-deal-input" className="text-xs font-medium text-[var(--text-secondary)]">
-                JSON array of offer objects
-              </label>
-              <textarea
-                id="json-deal-input"
-                rows={10}
-                value={jsonText}
-                onChange={(e) => setJsonText(e.target.value)}
-                className="w-full rounded-xl p-3.5 text-xs font-mono bg-[var(--surface-elevated)] border border-[var(--surface-border)] text-[var(--text-primary)] focus:outline-none focus:border-emerald-500/60 leading-relaxed"
-              />
-            </div>
-          )}
-
-          {error && (
-            <div className="rounded-xl p-3 bg-rose-500/10 border border-rose-500/25 text-rose-600 dark:text-rose-300 text-xs flex items-center gap-2">
-              <AlertCircle className="w-4 h-4 shrink-0" />
-              <span>{error}</span>
-            </div>
-          )}
-
-          {result && (
-            <div className="rounded-xl p-4 bg-emerald-500/10 border border-emerald-500/30 space-y-2 text-xs">
-              <div className="flex items-center gap-2 font-semibold text-emerald-700 dark:text-emerald-300">
-                <CheckCircle2 className="w-4 h-4" />
-                Ingestion Complete
-              </div>
-              <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 font-mono tabular-nums">
-                <div className="p-2 rounded-lg bg-[var(--surface-card)] border border-[var(--surface-border)]">
-                  <div className="text-[10px] text-[var(--text-muted)]">Received</div>
-                  <div className="text-sm font-bold text-[var(--text-primary)]">{result.summary.received}</div>
-                </div>
-                <div className="p-2 rounded-lg bg-[var(--surface-card)] border border-[var(--surface-border)]">
-                  <div className="text-[10px] text-[var(--text-muted)]">Added</div>
-                  <div className="text-sm font-bold text-emerald-600 dark:text-emerald-400">{result.summary.added}</div>
-                </div>
-                <div className="p-2 rounded-lg bg-[var(--surface-card)] border border-[var(--surface-border)]">
-                  <div className="text-[10px] text-[var(--text-muted)]">Updated</div>
-                  <div className="text-sm font-bold text-sky-600 dark:text-sky-400">{result.summary.updated}</div>
-                </div>
-                <div className="p-2 rounded-lg bg-[var(--surface-card)] border border-[var(--surface-border)]">
-                  <div className="text-[10px] text-[var(--text-muted)]">Skipped</div>
-                  <div className="text-sm font-bold text-amber-600 dark:text-amber-400">{result.summary.skipped}</div>
-                </div>
-                <div className="p-2 rounded-lg bg-[var(--surface-card)] border border-[var(--surface-border)]">
-                  <div className="text-[10px] text-[var(--text-muted)]">Unparsed</div>
-                  <div className="text-sm font-bold text-rose-600 dark:text-rose-400">{result.summary.unparsed}</div>
-                </div>
-              </div>
-            </div>
-          )}
-
-          <div className="flex justify-end">
+        <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-0.5">
+          {[
+            { id: 'sync', label: 'Sync Status' },
+            { id: 'stores', label: `Stores (${overview?.stores.length ?? 0})` },
+            { id: 'offers', label: `Offers (${overview?.offers.length ?? 0})` },
+            { id: 'manual', label: 'Manual Add' },
+            { id: 'transactions', label: `Transactions (${overview?.transactions.length ?? 0})` },
+            { id: 'reports', label: `Claims & Feedback` },
+          ].map((t) => (
             <button
-              type="submit"
-              disabled={submitting}
-              className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-500 hover:bg-emerald-400 disabled:opacity-60 text-zinc-950 text-sm font-semibold cursor-pointer"
+              key={t.id}
+              type="button"
+              onClick={() => setTab(t.id as AdminTab)}
+              className={`px-3 py-1.5 rounded-lg text-xs font-semibold shrink-0 cursor-pointer border ${
+                tab === t.id
+                  ? 'bg-emerald-500 border-emerald-500 text-zinc-950'
+                  : 'bg-[var(--surface-card)] border-[var(--surface-border)] text-[var(--text-secondary)]'
+              }`}
             >
-              {submitting ? (
-                <>
-                  <Loader2 className="w-4 h-4 animate-spin" />
-                  Ingesting...
-                </>
-              ) : (
-                <>
-                  <Upload className="w-4 h-4" />
-                  Run Ingestion
-                </>
-              )}
+              {t.label}
             </button>
+          ))}
+        </div>
+      </div>
+
+      {loading && !overview && (
+        <div className="card-surface rounded-2xl p-6 text-xs text-[var(--text-muted)]">
+          Loading admin overview...
+        </div>
+      )}
+
+      {/* SYNC STATUS */}
+      {tab === 'sync' && (
+        <div className="space-y-4">
+          {syncBanner && (
+            <div className="rounded-xl p-3.5 bg-sky-500/10 border border-sky-500/30 text-xs text-sky-800 dark:text-sky-200">
+              {syncBanner}
+            </div>
+          )}
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+            {(overview?.networks ?? []).map((net) => (
+              <div key={net.network} className="card-surface rounded-2xl p-5 space-y-3">
+                <div className="flex items-center justify-between gap-2">
+                  <h2 className="text-base font-semibold capitalize text-[var(--text-primary)]">
+                    {net.network} Adapter
+                  </h2>
+                  <span
+                    className={`text-[10px] font-semibold px-2 py-0.5 rounded-full border ${
+                      net.configured
+                        ? 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300 border-emerald-500/30'
+                        : 'bg-amber-500/15 text-amber-700 dark:text-amber-300 border-amber-500/30'
+                    }`}
+                  >
+                    {net.configured ? 'Configured' : 'Awaiting API Key'}
+                  </span>
+                </div>
+                <p className="text-xs text-[var(--text-secondary)] leading-relaxed">{net.message}</p>
+                {net.missingEnvVars.length > 0 && (
+                  <p className="text-[11px] font-mono text-[var(--text-muted)]">
+                    Missing env: {net.missingEnvVars.join(', ')}
+                  </p>
+                )}
+                <button
+                  type="button"
+                  disabled={syncing !== null}
+                  onClick={() => void handleSyncNow(net.network === 'admitad' ? 'admitad' : 'cuelinks')}
+                  className="inline-flex items-center gap-2 px-4 py-2 rounded-xl bg-emerald-500 hover:bg-emerald-400 text-zinc-950 text-xs font-semibold cursor-pointer disabled:opacity-60"
+                >
+                  {syncing === net.network ? (
+                    <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                  ) : (
+                    <RefreshCw className="w-3.5 h-3.5" />
+                  )}
+                  Sync offers now
+                </button>
+              </div>
+            ))}
           </div>
+
+          <div className="card-surface rounded-2xl p-5 space-y-3">
+            <h2 className="text-sm font-semibold text-[var(--text-primary)]">Last Sync Runs</h2>
+            {overview && overview.syncRuns.length > 0 ? (
+              <div className="divide-y divide-[var(--surface-border)] text-xs">
+                {overview.syncRuns.map((run) => (
+                  <div key={run.id} className="py-2.5 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                    <div className="min-w-0">
+                      <span className="font-semibold capitalize text-[var(--text-primary)]">{run.network}</span>
+                      <span className="ml-2 text-[var(--text-muted)] font-mono">{run.finished_at.slice(0, 19).replace('T', ' ')}Z</span>
+                      <p className="text-[var(--text-secondary)] truncate">{run.message}</p>
+                    </div>
+                    <span className="text-[10px] font-semibold px-2 py-0.5 rounded-full border border-[var(--surface-border)] capitalize shrink-0">
+                      {run.status} · +{run.upserted_count} / -{run.deactivated_count}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="text-xs text-[var(--text-muted)]">No sync runs recorded yet.</p>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* STORES */}
+      {tab === 'stores' && (
+        <div className="space-y-4">
+          <form onSubmit={handleSaveStore} className="card-surface rounded-2xl p-5 space-y-3">
+            <h2 className="text-sm font-semibold text-[var(--text-primary)] flex items-center gap-2">
+              <Store className="w-4 h-4 text-emerald-500" />
+              Add / Update Store Metadata
+            </h2>
+            <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-3">
+              <input required value={sName} onChange={(e) => setSName(e.target.value)} placeholder="Store name" className={inputCls} />
+              <input required value={sUrl} onChange={(e) => setSUrl(e.target.value)} placeholder="https://merchant.example" className={inputCls} />
+              <select value={sCategory} onChange={(e) => setSCategory(e.target.value as CouponCategory)} className={inputCls}>
+                {CATEGORIES.filter((c) => c !== 'All').map((c) => (
+                  <option key={c} value={c}>{c}</option>
+                ))}
+              </select>
+              <input type="number" step="0.1" value={sCashbackRate} onChange={(e) => setSCashbackRate(e.target.value)} placeholder="Real cashback % (optional)" className={inputCls} />
+            </div>
+            <button type="submit" disabled={sBusy} className="px-4 py-2 rounded-xl bg-emerald-500 text-zinc-950 text-xs font-semibold cursor-pointer">
+              Save Store
+            </button>
+          </form>
+
+          <div className="card-surface rounded-2xl p-5 divide-y divide-[var(--surface-border)] text-xs">
+            {overview && overview.stores.length > 0 ? (
+              overview.stores.map((s) => (
+                <div key={s.id} className="py-2.5 flex items-center justify-between gap-2">
+                  <div>
+                    <strong className="text-[var(--text-primary)]">{s.name}</strong>
+                    <span className="ml-2 font-mono text-[var(--text-muted)]">{s.website_url}</span>
+                  </div>
+                  <div className="font-mono text-[11px] text-[var(--text-secondary)]">
+                    {s.cashback_rate ? `${s.cashback_rate}% pending CB` : 'No CB rate set'}
+                  </div>
+                </div>
+              ))
+            ) : (
+              <p className="text-xs text-[var(--text-muted)] py-3">No affiliate stores synced yet.</p>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* OFFERS */}
+      {tab === 'offers' && (
+        <div className="card-surface rounded-2xl p-5 divide-y divide-[var(--surface-border)] text-xs">
+          {overview && overview.offers.length > 0 ? (
+            overview.offers.map((o) => (
+              <div key={o.id} className="py-3 flex flex-col sm:flex-row sm:items-center justify-between gap-2">
+                <div className="min-w-0">
+                  <div className="flex items-center gap-2 flex-wrap">
+                    <strong className="text-[var(--text-primary)]">{o.store_name}</strong>
+                    <code className="px-1.5 py-0.5 rounded bg-[var(--surface-elevated)] font-mono">
+                      {o.code || 'No code needed'}
+                    </code>
+                    <span className="text-[10px] px-2 py-0.5 rounded-full border border-[var(--surface-border)]">
+                      {o.verification_status}
+                    </span>
+                    <span className="text-[10px] font-mono text-[var(--text-muted)]">
+                      Exp {o.end_date} · {o.status}
+                    </span>
+                  </div>
+                  <p className="text-[var(--text-secondary)] truncate mt-0.5">{o.title}</p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => void handleDeleteOffer(o.id)}
+                  className="p-1.5 rounded-lg border border-[var(--surface-border)] text-rose-600 dark:text-rose-400 cursor-pointer self-start sm:self-center"
+                >
+                  <Trash2 className="w-3.5 h-3.5" />
+                </button>
+              </div>
+            ))
+          ) : (
+            <p className="text-xs text-[var(--text-muted)] py-4 text-center">
+              No live offers yet. Sync Cuelinks or add a manually verified offer with source + expiry + terms.
+            </p>
+          )}
+        </div>
+      )}
+
+      {/* MANUAL OFFER ADD */}
+      {tab === 'manual' && (
+        <form onSubmit={handleCreateManualOffer} className="card-surface rounded-2xl p-5 space-y-4 max-w-3xl">
+          <div className="space-y-1">
+            <h2 className="text-sm font-semibold text-[var(--text-primary)] flex items-center gap-2">
+              <Plus className="w-4 h-4 text-emerald-500" />
+              Add Manually Verified Offer
+            </h2>
+            <p className="text-xs text-[var(--text-secondary)]">
+              Every manual offer strictly requires <strong>Source</strong>, <strong>Expiry Date</strong>, and <strong>Terms</strong>. Marked as <code>manually_verified</code>.
+            </p>
+          </div>
+          {mError && (
+            <div className="rounded-xl p-3 bg-rose-500/10 border border-rose-500/25 text-xs text-rose-600 dark:text-rose-300 flex items-center gap-2">
+              <AlertCircle className="w-4 h-4 shrink-0" />
+              {mError}
+            </div>
+          )}
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <input required value={mStoreName} onChange={(e) => setMStoreName(e.target.value)} placeholder="Store name *" className={inputCls} />
+            <input required value={mStoreDomain} onChange={(e) => setMStoreDomain(e.target.value)} placeholder="Store domain (e.g. merchant.com) *" className={inputCls} />
+            <select value={mCategory} onChange={(e) => setMCategory(e.target.value as CouponCategory)} className={inputCls}>
+              {CATEGORIES.filter((c) => c !== 'All').map((c) => (
+                <option key={c} value={c}>{c}</option>
+              ))}
+            </select>
+            <select value={mOfferType} onChange={(e) => setMOfferType(e.target.value as 'coupon' | 'deal')} className={inputCls}>
+              <option value="coupon">Coupon (has code)</option>
+              <option value="deal">Deal (No code needed)</option>
+            </select>
+            <input required value={mTitle} onChange={(e) => setMTitle(e.target.value)} placeholder="Offer title *" className={inputCls} />
+            <input value={mCode} onChange={(e) => setMCode(e.target.value)} placeholder="Code (leave blank if No code needed)" className={inputCls} />
+            <input type="number" min="0" value={mMinOrder} onChange={(e) => setMMinOrder(e.target.value)} placeholder="Min order (₹, 0 if none)" className={inputCls} />
+            <input required type="date" value={mEndDate} onChange={(e) => setMEndDate(e.target.value)} aria-label="Expiry date" className={inputCls} />
+            <input required value={mSourceLabel} onChange={(e) => setMSourceLabel(e.target.value)} placeholder="Verification source (e.g. Official Merchant Page) *" className={inputCls} />
+            <input value={mSourceUrl} onChange={(e) => setMSourceUrl(e.target.value)} placeholder="Source URL (https://...)" className={inputCls} />
+          </div>
+          <input value={mTrackingUrl} onChange={(e) => setMTrackingUrl(e.target.value)} placeholder="Affiliate tracking URL (optional)" className={inputCls} />
+          <textarea required rows={3} value={mTerms} onChange={(e) => setMTerms(e.target.value)} placeholder="Full terms & conditions *" className={inputCls} />
+          <button type="submit" disabled={mBusy} className="inline-flex items-center gap-2 px-5 py-2.5 rounded-xl bg-emerald-500 text-zinc-950 text-xs font-semibold cursor-pointer disabled:opacity-60">
+            {mBusy ? <Loader2 className="w-3.5 h-3.5 animate-spin" /> : <CheckCircle2 className="w-3.5 h-3.5" />}
+            Save Manually Verified Offer
+          </button>
         </form>
+      )}
+
+      {/* TRANSACTIONS */}
+      {tab === 'transactions' && (
+        <div className="card-surface rounded-2xl p-5 overflow-x-auto">
+          {overview && overview.transactions.length > 0 ? (
+            <table className="w-full text-xs text-left min-w-[600px]">
+              <thead className="border-b border-[var(--surface-border)] text-[var(--text-muted)]">
+                <tr>
+                  <th className="py-2 pr-3">ID</th>
+                  <th className="py-2 pr-3">Sub ID</th>
+                  <th className="py-2 pr-3 text-right">Sale</th>
+                  <th className="py-2 pr-3 text-right">Commission</th>
+                  <th className="py-2 pr-3 text-right">User CB</th>
+                  <th className="py-2 text-right">Status</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-[var(--surface-border)] font-mono">
+                {overview.transactions.map((t) => (
+                  <tr key={t.id}>
+                    <td className="py-2 pr-3">{t.network_transaction_id}</td>
+                    <td className="py-2 pr-3 text-[var(--text-muted)]">{t.sub_id}</td>
+                    <td className="py-2 pr-3 text-right">{formatINR(t.sale_amount)}</td>
+                    <td className="py-2 pr-3 text-right">{formatINR(t.commission)}</td>
+                    <td className="py-2 pr-3 text-right">{formatINR(t.user_cashback)}</td>
+                    <td className="py-2 text-right font-sans capitalize">{t.status}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          ) : (
+            <p className="text-xs text-[var(--text-muted)] py-4 text-center">No affiliate transactions received yet.</p>
+          )}
+        </div>
+      )}
+
+      {/* CLAIMS & FEEDBACK */}
+      {tab === 'reports' && (
+        <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+          <div className="card-surface rounded-2xl p-5 space-y-3">
+            <h2 className="text-sm font-semibold text-[var(--text-primary)]">Missing Cashback Claims</h2>
+            {overview && overview.claims.length > 0 ? (
+              <div className="divide-y divide-[var(--surface-border)] text-xs">
+                {overview.claims.map((c) => (
+                  <div key={c.id} className="py-2.5 space-y-0.5">
+                    <div className="flex justify-between gap-2">
+                      <strong>{c.store_name} · #{c.order_id}</strong>
+                      <span className="capitalize text-[var(--text-muted)]">{c.status}</span>
+                    </div>
+                    <p className="text-[var(--text-secondary)]">
+                      {c.user_email || c.user_id} · {c.order_date} · {formatINR(c.order_amount)}
+                    </p>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="text-xs text-[var(--text-muted)]">No missing-cashback claims yet.</p>
+            )}
+          </div>
+
+          <div className="card-surface rounded-2xl p-5 space-y-3">
+            <h2 className="text-sm font-semibold text-[var(--text-primary)] flex items-center gap-2">
+              <MessageSquare className="w-4 h-4 text-emerald-500" />
+              User Feedback Reports
+            </h2>
+            {overview && overview.feedbackReports.length > 0 ? (
+              <div className="divide-y divide-[var(--surface-border)] text-xs">
+                {overview.feedbackReports.map((f) => (
+                  <div key={f.id} className="py-2 flex items-center justify-between gap-2">
+                    <span className="font-mono text-[var(--text-secondary)] truncate">{f.offer_id}</span>
+                    <span className="capitalize font-semibold">{f.vote}</span>
+                  </div>
+                ))}
+              </div>
+            ) : (
+              <p className="text-xs text-[var(--text-muted)]">No user feedback reports yet.</p>
+            )}
+          </div>
+        </div>
       )}
     </div>
   );
