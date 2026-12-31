@@ -128,4 +128,22 @@ describe('generateChatReply grounded assistant', () => {
     assert.ok(tb.offers.every((o) => o.domain === 'treebo.com'));
     assert.match(tb.reply, /Found \*\*2 verified offer\(s\)\*\* for \*\*Treebo\*\*/);
   });
+
+  it('retrieves PharmEasy, redBus, and Lenskart verified promo codes with exact counts', () => {
+    const now = Date.parse('2026-12-31T12:00:00Z');
+    const pe = generateChatReply('pharmeasy medicine coupon', SAMPLE_LIVE_OFFERS, [], now);
+    assert.equal(pe.offers.length, 6);
+    assert.ok(pe.offers.every((o) => o.domain === 'pharmeasy.in'));
+    assert.match(pe.reply, /Found \*\*12 verified offer\(s\)\*\* for \*\*PharmEasy\*\*/);
+
+    const rb = generateChatReply('redbus train ticket promo code', SAMPLE_LIVE_OFFERS, [], now);
+    assert.equal(rb.offers.length, 6);
+    assert.ok(rb.offers.every((o) => o.domain === 'redbus.in'));
+    assert.match(rb.reply, /Found \*\*12 verified offer\(s\)\*\* for \*\*redBus\*\*/);
+
+    const lk = generateChatReply('lenskart eyeglasses code', SAMPLE_LIVE_OFFERS, [], now);
+    assert.equal(lk.offers.length, 1);
+    assert.equal(lk.offers[0].code, 'NEWYEAR');
+    assert.match(lk.reply, /Found \*\*1 verified offer\(s\)\*\* for \*\*Lenskart\*\*/);
+  });
 });
