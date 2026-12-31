@@ -8,6 +8,7 @@ import { COLLECTIONS, recordFeedbackReport } from '@/lib/affiliate/sync';
 import {
   attachMeta,
   getProductScope,
+  inferPaymentRequirement,
   isNoBankRequired,
   isNoMinPurchase,
   normalizeDomain,
@@ -173,7 +174,7 @@ export function offerRecordToCoupon(offer: OfferRecord): Coupon {
     maxDiscount: offer.max_discount ?? null,
     minOrder: Math.max(0, Number(offer.min_order ?? 0)),
     currency: 'INR' as const,
-    paymentRequirement: null,
+    paymentRequirement: inferPaymentRequirement(offer.title, offer.terms),
     newUserOnly: false,
     offerKind: offer.cashback_eligible ? 'cashback' : 'platform',
     productScope: 'all_products' as ProductScope,

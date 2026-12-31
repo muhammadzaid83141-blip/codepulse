@@ -174,6 +174,38 @@ export function isNoBankRequired(coupon: Pick<Coupon, 'paymentRequirement'>): bo
   return !coupon.paymentRequirement;
 }
 
+/**
+ * Conservatively infers a matching `PaymentInstrumentId` from an offer's title & terms
+ * when the bank/card restriction is unambiguous. Returns `null` for debit-only, PayZapp,
+ * or non-listed bank offers so we never falsely hide or mislabel an offer.
+ */
+export function inferPaymentRequirement(
+  title: string,
+  terms: string = '',
+): PaymentInstrumentId | null {
+  const combined = `${title} ${terms}`.toLowerCase();
+  if (/\ball users\b/.test(title.toLowerCase()) && !/(hdfc|icici|sbi|axis|kotak|onecard|phonepe|google pay|gpay|paytm|amazon pay|cred)/.test(title.toLowerCase())) {
+    return null;
+  }
+  if (/payzapp/.test(combined)) return null;
+  if (/amazon pay/.test(combined) && !/icici.*amazon pay.*credit/.test(combined)) return 'Amazon Pay Balance';
+  if (/icici.*amazon pay.*credit|icici bank credit card|icici (?:sapphiro|emeralde)|icici exclusive|icici users/.test(combined)) {
+    return 'ICICI Credit';
+  }
+  if (/hdfc (?:bank )?credit|hdfc offer|hdfc users|hdfc exclusive/.test(combined)) {
+    return 'HDFC Credit';
+  }
+  if (/sbi card/.test(combined)) return 'SBI Credit';
+  if (/axis bank .*credit|axis neo/.test(combined)) return 'Axis Credit';
+  if (/kotak (?:bank|exclusive|users|debit)/.test(combined)) return 'Kotak Debit';
+  if (/onecard/.test(combined)) return 'OneCard';
+  if (/phonepe/.test(combined)) return 'PhonePe';
+  if (/google pay|\bgpay\b/.test(combined)) return 'Google Pay';
+  if (/paytm/.test(combined)) return 'Paytm UPI';
+  if (/cred pay|cred upi/.test(combined)) return 'CRED Pay';
+  return null;
+}
+
 export function calculateCouponDiscount(coupon: Coupon, cartValue: number): number {
   if (cartValue <= 0 || cartValue < coupon.minOrder) return 0;
   let raw =

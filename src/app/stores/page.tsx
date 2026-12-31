@@ -12,6 +12,7 @@ export default function StoresDirectoryPage() {
   const { coupons } = useApp();
   const [query, setQuery] = useState('');
   const [category, setCategory] = useState<Category>('All');
+  const [liveOnly, setLiveOnly] = useState(false);
 
   const enrichedStores = useMemo(() => {
     return PLATFORM_DIRECTORY.map((platform) => {
@@ -43,9 +44,15 @@ export default function StoresDirectoryPage() {
     });
   }, [coupons]);
 
+  const liveStoreCount = useMemo(
+    () => enrichedStores.filter((s) => s.offerCount > 0).length,
+    [enrichedStores],
+  );
+
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
     return enrichedStores.filter((store) => {
+      if (liveOnly && store.offerCount === 0) return false;
       if (category !== 'All' && store.category !== category) return false;
       if (!q) return true;
       return (
@@ -55,7 +62,7 @@ export default function StoresDirectoryPage() {
         store.aliases.some((a) => a.toLowerCase().includes(q))
       );
     });
-  }, [enrichedStores, query, category]);
+  }, [enrichedStores, query, category, liveOnly]);
 
   const grouped = useMemo(() => {
     const map = new Map<string, typeof filtered>();
@@ -64,7 +71,17 @@ export default function StoresDirectoryPage() {
       list.push(store);
       map.set(store.category, list);
     }
-    return Array.from(map.entries()).sort((a, b) => b[1].length - a[1].length);
+    return Array.from(map.entries())
+      .map(([cat, list]) => [
+        cat,
+        [...list].sort((a, b) => b.offerCount - a.offerCount || a.platform.localeCompare(b.platform)),
+      ] as const)
+      .sort((a, b) => {
+        const aLive = a[1].filter((s) => s.offerCount > 0).length;
+        const bLive = b[1].filter((s) => s.offerCount > 0).length;
+        if (bLive !== aLive) return bLive - aLive;
+        return b[1].length - a[1].length;
+      });
   }, [filtered]);
 
   return (
@@ -122,12 +139,29 @@ export default function StoresDirectoryPage() {
         </div>
 
         <div className="flex items-center gap-1.5 overflow-x-auto no-scrollbar pb-1">
+          <button
+            type="button"
+            onClick={() => setLiveOnly((prev) => !prev)}
+            aria-pressed={liveOnly}
+            className={`px-3.5 py-1.5 rounded-full text-xs font-medium shrink-0 border transition-all cursor-pointer inline-flex items-center gap-1.5 ${
+              liveOnly
+                ? 'bg-amber-500 border-amber-500 text-zinc-950 font-semibold'
+                : 'bg-[var(--surface-card)] border-emerald-500/40 text-emerald-600 dark:text-emerald-400 hover:border-emerald-500'
+            }`}
+          >
+            <Flame className="w-3.5 h-3.5" />
+            <span>With Live Offers</span>
+            <span className="font-mono text-[10px] opacity-80 tabular-nums">{liveStoreCount}</span>
+          </button>
+          <div className="w-px h-5 bg-[var(--surface-border)] shrink-0 mx-0.5" />
           {CATEGORIES.map((cat) => {
             const active = category === cat;
             const cnt =
               cat === 'All'
-                ? enrichedStores.length
-                : enrichedStores.filter((s) => s.category === cat).length;
+                ? enrichedStores.filter((s) => !liveOnly || s.offerCount > 0).length
+                : enrichedStores.filter(
+                    (s) => s.category === cat && (!liveOnly || s.offerCount > 0),
+                  ).length;
             return (
               <button
                 key={cat}

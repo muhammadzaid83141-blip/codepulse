@@ -20,6 +20,7 @@ import {
   getExpiryStatus,
   getProductScope,
   getSuccessRate,
+  inferPaymentRequirement,
   isNoBankRequired,
   isNoMinPurchase,
   isProbablyUrl,
@@ -172,5 +173,40 @@ describe('coupon-utils core helpers', () => {
     const stack = computeBestStack([attachMeta(fixture)], 1000, [], true, 'teststore.example', 'TestStore');
     assert.equal(stack.totalSavings, 100);
     assert.equal(stack.finalPayable, 900);
+  });
+
+  it('infers paymentRequirement conservatively for Match My Wallet', () => {
+    assert.equal(
+      inferPaymentRequirement('ICICI Exclusive: 20% Off Sitewide', 'ICICI Bank Credit/Debit/NetBanking users.'),
+      'ICICI Credit',
+    );
+    assert.equal(
+      inferPaymentRequirement('20% Off Sitewide (HDFC Offer)', '20% off on fnp.com, min ₹999, max ₹700.'),
+      'HDFC Credit',
+    );
+    assert.equal(
+      inferPaymentRequirement('Flat 20% Off with SBI Cards (Min ₹1,199)', 'For SBI Card users.'),
+      'SBI Credit',
+    );
+    assert.equal(
+      inferPaymentRequirement('Kotak Exclusive: 18% Off Sitewide', 'Kotak Bank Credit/Debit/NetBanking users.'),
+      'Kotak Debit',
+    );
+    assert.equal(
+      inferPaymentRequirement('10% Off up to ₹100 on Movies (Axis Bank Neo & IndianOil Credit Cards)', ''),
+      'Axis Credit',
+    );
+    assert.equal(
+      inferPaymentRequirement('Flat 10% Off with HDFC PayZapp Wallet', 'Using HDFC PayZapp wallet.'),
+      null,
+    );
+    assert.equal(
+      inferPaymentRequirement('25% Off up to ₹100–₹250 on Movies (Select ICICI Bank Debit Cards)', ''),
+      null,
+    );
+    assert.equal(
+      inferPaymentRequirement('Flat 15% Off Sitewide', 'Valid on fnp.com for all users.'),
+      null,
+    );
   });
 });

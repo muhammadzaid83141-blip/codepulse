@@ -29,10 +29,18 @@ Copy `.env.example` to `.env` and fill in your credentials (never commit `.env` 
 - `ADMITAD_API_KEY`, `ADMITAD_PUBLISHER_ID`
 - `NEXT_PUBLIC_APP_URL`, `CODEPULSE_ADMIN_EMAIL`, `CODEPULSE_INGEST_KEY`, `CASHBACK_SHARE_RATIO`
 
+## Key Features (`v2.6.0`)
+- **52 live verified, 2027-valid offers** (`43` promo codes + `9` no-code-needed bank card offers) across **Ferns N Petals**, **IGP**, **ixigo**, **EaseMyTrip**, and **BookMyShow** — imported once via `sync_runs/official_verified_20261231_v3` with exact official source URLs, expiry dates, and terms.
+- **Grounded Deal Assistant Chatbot** (`POST /api/chat` + floating drawer) — answers questions strictly from live Firestore offers with one-click copy, expiring-soon lookup, cashback FAQ, and honest zero-offer fallbacks.
+- **6-Hour Sync & Freshness Monitor** (`.github/workflows/freshness-monitor.yml`, `0 */6 * * *`) — triggers authorized Cuelinks & Admitad syncs when `CODEPULSE_INGEST_KEY` is set, verifies `POST /api/chat`, and reports expiring-soon counts.
+- **Bulk Paste Importer** inside `/admin` → **Manual Add** — paste deal lines from Telegram channels or sites you personally test, preview parsed codes/discounts, and save with required Source + Expiry Date + Terms.
+- **Payment-First Wallet Matching** — conservatively infers clear bank/card restrictions from offer titles & terms so **Match My Wallet** filters accurately.
+
 ## Key API Endpoints
 - `GET /api/coupons` — active, non-expired verified offers (CORS enabled for Chrome extension)
 - `POST /api/coupons` — add manually verified offer (requires auth, `sourceLabel`, `expiryDate`, `terms`)
 - `POST /api/coupons/vote` — 1-vote-per-user Worked / Didn't work feedback
+- `POST /api/chat` — grounded Deal Assistant answering strictly from live Firestore offers
 - `POST /api/clicks` — creates `clicks` record with unique `sub_id` and appends `subid` to tracking URL
 - `POST /api/postback/cuelinks` — verifies `CUELINKS_POSTBACK_SECRET` in constant time; maps `pending → pending`, `validated/payable → confirmed`, `paid → paid`, `rejected → reversed`
 - `GET /api/wallet` & `POST /api/claims` — user cashback balances, transactions, and missing-cashback claims
