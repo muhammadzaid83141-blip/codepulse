@@ -302,8 +302,13 @@ export function generateChatReply(
   const queryTokens = tokenize(lower).filter((t) => !STOP_WORDS.has(t));
   const wantsWalletMatch = /(my\s+wallet|my\s+cards|match\s+my)/.test(lower);
 
-  // Score every active offer honestly using text fields only
-  const scored = activeOffers
+  // Score active offers honestly using text fields only.
+  // When the user explicitly names a store, restrict candidates to that store so counts stay exact.
+  const candidateOffers = mentionedPlatform
+    ? activeOffers.filter((o) => o.domain === mentionedPlatform.domain)
+    : activeOffers;
+
+  const scored = candidateOffers
     .map((offer) => {
       let score = 0;
       const haystack = [

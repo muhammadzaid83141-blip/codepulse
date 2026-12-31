@@ -44,10 +44,11 @@ const SAMPLE_LIVE_OFFERS: CouponWithMeta[] = OFFICIAL_VERIFIED_OFFERS.map((o) =>
 );
 
 describe('generateChatReply grounded assistant', () => {
-  it('returns live verified ixigo offers with real promo codes', () => {
+  it('returns live verified ixigo offers with real promo codes and exact store count', () => {
     const res = generateChatReply('Any ixigo flight or cab codes?', SAMPLE_LIVE_OFFERS, [], Date.parse('2026-12-31T12:00:00Z'));
     assert.ok(res.offers.length > 0);
     assert.ok(res.offers.every((o) => o.domain === 'ixigo.com'));
+    assert.match(res.reply, /Found \*\*8 verified offer\(s\)\*\* for \*\*ixigo\*\*/);
     assert.ok(res.offers.some((o) => o.code === 'INSTANT' || o.code === 'RELAX'));
     assert.ok(res.links.some((l) => l.href === '/store/ixigo.com'));
   });
