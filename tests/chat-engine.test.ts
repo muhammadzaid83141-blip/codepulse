@@ -187,4 +187,12 @@ describe('generateChatReply grounded assistant', () => {
     assert.equal(ad.offers.length, 3);
     assert.match(ad.reply, /Found \*\*3 verified offer\(s\)\*\* for \*\*Adobe\*\*/);
   });
+
+  it('retrieves Goibibo verified offers with exact count', () => {
+    const now = Date.parse('2026-12-31T12:00:00Z');
+    const gi = generateChatReply('goibibo hotel and bus offers', SAMPLE_LIVE_OFFERS, [], now);
+    assert.equal(gi.offers.length, 6);
+    assert.ok(gi.offers.every((o) => o.domain === 'goibibo.com'));
+    assert.match(gi.reply, /Found \*\*12 verified offer\(s\)\*\* for \*\*Goibibo\*\*/);
+  });
 });
