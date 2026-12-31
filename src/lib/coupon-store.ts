@@ -30,11 +30,13 @@ async function ensureSeeded(): Promise<void> {
       const db = getAdminDb();
       const existingSnap = await db.collection(COUPONS_COLLECTION).select().get();
       const existingIds = new Set(existingSnap.docs.map((d) => d.id));
+      const seedIds = new Set(SEED_COUPONS.map((c) => c.id));
 
-      // Remove legacy synthetic MVP placeholder seed docs (keep real-*, comm-*, ing-*)
+      // Remove legacy synthetic placeholder docs AND any real-* seed IDs removed during audit.
+      // Preserve user-submitted (comm-*) and feed-ingested (ing-*) offers.
       const staleIds = existingSnap.docs
         .map((d) => d.id)
-        .filter((id) => !id.startsWith('real-') && !id.startsWith('comm-') && !id.startsWith('ing-'));
+        .filter((id) => !id.startsWith('comm-') && !id.startsWith('ing-') && !seedIds.has(id));
 
       for (let i = 0; i < staleIds.length; i += 400) {
         const delBatch = db.batch();

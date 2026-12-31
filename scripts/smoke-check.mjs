@@ -63,13 +63,25 @@ async function main() {
     console.error(`FAIL Found ${missingSource.length} real offers missing https:// sourceUrl`);
     failures += 1;
   }
-  if (coupons.length < 40) {
-    console.error(`FAIL Expected >= 40 real offers, got ${coupons.length}`);
+  if (coupons.length < 120) {
+    console.error(`FAIL Expected >= 120 real offers, got ${coupons.length}`);
+    failures += 1;
+  }
+  const uniqueDomains = new Set(coupons.map((c) => c.domain));
+  if (uniqueDomains.size < 40) {
+    console.error(`FAIL Expected >= 40 platforms covered, got ${uniqueDomains.size}`);
     failures += 1;
   }
 
   // Verify core active merchants return real offers
-  const coreMerchants = ['swiggy.com', 'zomato.com', 'myntra.com', 'redbus.in', 'nykaa.com', 'firstcry.com', '1mg.com', 'pharmeasy.in', 'zeptonow.com', 'makemytrip.com', 'amazon.in', 'flipkart.com'];
+  const coreMerchants = [
+    'swiggy.com', 'zomato.com', 'myntra.com', 'redbus.in', 'nykaa.com',
+    'firstcry.com', '1mg.com', 'pharmeasy.in', 'zeptonow.com', 'blinkit.com',
+    'bigbasket.com', 'makemytrip.com', 'cleartrip.com', 'ixigo.com', 'ajio.com',
+    'lenskart.com', 'district.in', 'urbancompany.com', 'rapido.bike', 'sonyliv.com',
+    'zee5.com', 'online.kfc.co.in', 'cult.fit', 'meesho.com', 'steampowered.com',
+    'amazon.in', 'flipkart.com', 'croma.com', 'tatacliq.com', 'uber.com',
+  ];
   let emptyCore = 0;
   for (const domain of coreMerchants) {
     const res = await fetch(`${BASE_URL}/api/coupons?domain=${encodeURIComponent(domain)}`);

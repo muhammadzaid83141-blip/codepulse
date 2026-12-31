@@ -17,23 +17,32 @@ import {
 
 describe('real seed data integrity', () => {
   it('contains only real sourced offers with zero fabricated vote counts', () => {
-    assert.ok(SEED_COUPONS.length >= 40, `Expected >= 40 real offers, got ${SEED_COUPONS.length}`);
+    assert.ok(SEED_COUPONS.length >= 120, `Expected >= 120 real offers, got ${SEED_COUPONS.length}`);
     const seenIds = new Set<string>();
+    const coveredDomains = new Set<string>();
 
     for (const c of SEED_COUPONS) {
       assert.ok(c.id.startsWith('real-'), `Unexpected non-real seed id: ${c.id}`);
       assert.ok(!seenIds.has(c.id), `Duplicate coupon id: ${c.id}`);
       seenIds.add(c.id);
+      coveredDomains.add(c.domain);
       assert.equal(c.workedCount, 0, `${c.id} must not have pre-seeded workedCount`);
       assert.equal(c.expiredCount, 0, `${c.id} must not have pre-seeded expiredCount`);
       assert.ok(c.sourceUrl && c.sourceUrl.startsWith('https://'), `${c.id} missing https:// sourceUrl`);
       assert.ok(c.sourceLabel && c.sourceLabel.length > 0, `${c.id} missing sourceLabel`);
     }
 
+    assert.equal(seenIds.has('real-bb-hsbc'), false, 'Removed stale real-bb-hsbc must stay deleted');
+    assert.equal(seenIds.has('real-bm-kotak-auto'), false, 'Replaced real-bm-kotak-auto must stay deleted');
+
     for (const p of PLATFORM_DIRECTORY) {
       assert.ok(
         OFFICIAL_OFFER_URLS[p.domain]?.startsWith('https://'),
         `Missing OFFICIAL_OFFER_URLS entry for ${p.domain}`,
+      );
+      assert.ok(
+        coveredDomains.has(p.domain),
+        `Platform ${p.domain} has 0 real offers in SEED_COUPONS`,
       );
     }
   });
